@@ -18,11 +18,24 @@ var _settings := {
 }
 var _results_session_revision: int = -1
 var _lobby_status_label: Label
+var _lobby_seats_label: Label
+var _lobby_discovered_box: VBoxContainer
 var _join_ip_input: LineEdit
+var _selected_transport: String = "enet"
+var _selected_lobby_mode: int = NetworkSession.LobbyMode.TWO_HUMAN_TEAMMATES
+var _local_lobby_ready: bool = true
+var _in_multiplayer_lobby: bool = false
+var _discovered_rooms: Array[Dictionary] = []
 
 func _ready() -> void:
 	_load_settings()
 	MultiplayerManager.player_view_updated.connect(_on_player_view_updated)
+	MultiplayerManager.room_ready.connect(_on_mp_room_ready)
+	MultiplayerManager.room_discovered.connect(_on_mp_room_discovered)
+	MultiplayerManager.joined_room.connect(_on_mp_joined_room)
+	MultiplayerManager.seat_connection_changed.connect(_on_mp_seat_changed)
+	MultiplayerManager.lobby_updated.connect(_on_mp_lobby_updated)
+	MultiplayerManager.connection_error.connect(_on_mp_connection_error)
 	_show_main_menu()
 
 func _notification(what: int) -> void:
@@ -321,7 +334,8 @@ func _difficulty_tile(choice: Dictionary) -> Button:
 	return tile
 
 func _set_difficulty(value: int) -> void:
-	_selected_difficulty = value
+	_selected_difficulty = clampi(value, AIController.Difficulty.CASUAL, AIController.Difficulty.MASTER)
+	_save_settings()
 	_show_solo_difficulty()
 
 func _start_solo_match() -> void:
@@ -342,10 +356,16 @@ func _open_gameplay() -> void:
 	MultiplayerManager._broadcast_state_from_host()
 
 func _show_multiplayer_lobby() -> void:
+	_in_multiplayer_lobby = true
+	_discovered_rooms.clear()
 	var page := _clear_page()
-	_add_back_button(page, Callable(self, "_show_main_menu"))
-	_add_flexible_space(page)
-	_add_heading(page, "LOCAL NETWORK", "Multiplayer", "Host or join a room.")
+	_add_back_button(page, func() -> void:
+		_in_multiplayer_lobby = false
+		MultiplayerManager.leave_multiplayer_room()
+		_show_main_menu()
+	)
+	_add_heading(page, "PEER-TO-PEER", "Multiplayer", "Internet P2P, Wi-Fi LAN, Hotspot, Wi-Fi Direct, or Nearby.")
+
 	var identity_panel := _panel(page)
 	identity_panel.add_child(_label("YOUR PLAYER ID", 15, ThemePalette.ACCENT_CYAN))
 	var identity_row := HBoxContainer.new()
@@ -353,50 +373,223 @@ func _show_multiplayer_lobby() -> void:
 	identity_row.add_theme_constant_override("separation", 12)
 	identity_panel.add_child(identity_row)
 	var identity_avatar := TextureRect.new()
-	identity_avatar.custom_minimum_size = Vector2(56, 56)
+	identity_avatar.custom_minimum_size = Vector2(52, 52)
 	identity_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	identity_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	identity_avatar.texture = PlayerProfile.get_avatar_texture()
 	identity_row.add_child(identity_avatar)
 	identity_row.add_child(_label(PlayerProfile.display_name, 18, ThemePalette.TEXT_PRIMARY))
-	identity_panel.add_child(_label("Remote player profiles will appear after M2 seat handshake.", 12, ThemePalette.TEXT_MUTED))
+
+	var transport_panel := _panel(page)
+	transport_panel.add_child(_label("CONNECTION MODE", 18, ThemePalette.ACCENT_CYAN))
+	var transports: Array[Dictionary] = MultiplayerManager.get_transport_availability()
+	var selected_note := ""
+	for tr in transports:
+		var tid: String = str(tr["id"])
+		var is_avail: bool = bool(tr["available"])
+		var is_sel: bool = tid == _selected_transport
+		var prefix: String = "[x] " if is_sel else "[ ] "
+		var suffix: String = "" if is_avail else " (Unavailable)"
+		var btn := _button(prefix + str(tr["name"]) + suffix, func() -> void:
+			_selected_transport = tid
+			_show_multiplayer_lobby()
+		, is_sel)
+		btn.custom_minimum_size.y = 48
+		transport_panel.add_child(btn)
+		if is_sel:
+			selected_note = str(tr["note"])
+	transport_panel.add_child(_label(selected_note, 13, ThemePalette.TEXT_MUTED))
 
 	var host_panel := _panel(page)
-	host_panel.add_child(_label("HOST A ROOM", 24, ThemePalette.ACCENT_CYAN))
+	host_panel.add_child(_label("TEAM CONFIGURATION & HOST", 20, ThemePalette.ACCENT_CYAN))
+	var mode_choices := [
+		{"id": NetworkSession.LobbyMode.FOUR_HUMAN, "label": "4 Human Players"},
+		{"id": NetworkSession.LobbyMode.TWO_HUMAN_TEAMMATES, "label": "2 Human Teammates vs 2 AI"},
+		{"id": NetworkSession.LobbyMode.TWO_HUMAN_OPPONENTS, "label": "2 Human Opponents + AI Teammates"},
+	]
+	for mc in mode_choices:
+		var mid: int = int(mc["id"])
+		var is_msel: bool = mid == _selected_lobby_mode
+		var mbtn := _button(("[x] " if is_msel else "[ ] ") + str(mc["label"]), func() -> void:
+			if MultiplayerManager.is_authoritative_host and MultiplayerManager._session != null:
+				if not MultiplayerManager.set_lobby_mode(mid as NetworkSession.LobbyMode):
+					_lobby_status_label.text = "Cannot switch to 2-human mode while >2 humans are connected."
+					return
+			_selected_lobby_mode = mid
+			_show_multiplayer_lobby()
+		, is_msel)
+		mbtn.custom_minimum_size.y = 44
+		host_panel.add_child(mbtn)
+
 	host_panel.add_child(_button("CREATE ROOM", Callable(self, "_host_room"), true))
+	_lobby_seats_label = _label(_format_lobby_seats(), 14, ThemePalette.TEXT_PRIMARY)
+	host_panel.add_child(_lobby_seats_label)
+	var host_actions := HBoxContainer.new()
+	host_actions.add_theme_constant_override("separation", 10)
+	host_panel.add_child(host_actions)
+	var ready_btn := _button("READY: " + ("ON" if _local_lobby_ready else "OFF"), Callable(self, "_toggle_lobby_ready"))
+	ready_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host_actions.add_child(ready_btn)
+	var start_btn := _button("START MATCH", Callable(self, "_start_multiplayer_match"), true)
+	start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	host_actions.add_child(start_btn)
+
 	var join_panel := _panel(page)
-	join_panel.add_child(_label("JOIN A ROOM", 24, ThemePalette.ACCENT_WARM_GOLD))
+	join_panel.add_child(_label("JOIN A ROOM", 20, ThemePalette.ACCENT_WARM_GOLD))
 	_join_ip_input = LineEdit.new()
-	_join_ip_input.placeholder_text = "Host IP address"
-	_join_ip_input.custom_minimum_size.y = 54
+	_join_ip_input.placeholder_text = "Room Code (WebRTC) or Host IP (LAN / Hotspot)"
+	_join_ip_input.custom_minimum_size.y = 50
 	join_panel.add_child(_join_ip_input)
-	join_panel.add_child(_button("CONNECT", Callable(self, "_join_room")))
-	_lobby_status_label = _label("Not connected", 16, ThemePalette.TEXT_MUTED)
+	var join_btns := HBoxContainer.new()
+	join_btns.add_theme_constant_override("separation", 10)
+	join_panel.add_child(join_btns)
+	var scan_btn := _button("SCAN NEARBY", Callable(self, "_scan_nearby_rooms"))
+	scan_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join_btns.add_child(scan_btn)
+	var conn_btn := _button("CONNECT", Callable(self, "_join_room"))
+	conn_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	join_btns.add_child(conn_btn)
+	_lobby_discovered_box = VBoxContainer.new()
+	_lobby_discovered_box.add_theme_constant_override("separation", 6)
+	join_panel.add_child(_lobby_discovered_box)
+
+	_lobby_status_label = _label("Ready. Choose a connection mode above.", 15, ThemePalette.TEXT_MUTED)
 	page.add_child(_lobby_status_label)
 	page.add_child(_button("DISCONNECT", Callable(self, "_disconnect_lobby")))
-	_add_flexible_space(page)
+
+func _format_lobby_seats() -> String:
+	var snap: Dictionary = MultiplayerManager.latest_lobby_snapshot
+	if not snap.is_empty() and snap.has("seats"):
+		var lines: PackedStringArray = []
+		for s in snap["seats"]:
+			var seat_idx: int = int(s.get("seat", 0))
+			var team_num: int = int(s.get("team", 0)) + 1
+			var st: int = int(s.get("status", 0))
+			var sname: String = str(s.get("name", ""))
+			var tag: String = "OPEN"
+			if st == NetworkSession.SeatStatus.AI:
+				tag = "AI"
+			elif st == NetworkSession.SeatStatus.HUMAN:
+				tag = "READY" if bool(s.get("ready", false)) else "NOT READY"
+			elif st == NetworkSession.SeatStatus.SUSPENDED:
+				tag = "RECONNECTING"
+			var display: String = sname if not sname.is_empty() else "Waiting..."
+			lines.append("Seat %d (Team %d): %s [%s]" % [seat_idx + 1, team_num, display, tag])
+		return "\n".join(lines)
+
+	var seats: Array[Dictionary] = MultiplayerManager.get_lobby_seat_summary()
+	var parts: PackedStringArray = []
+	for s in seats:
+		parts.append("Seat %d: %s" % [int(s["seat"]) + 1, str(s["status"])])
+	return " | ".join(parts)
 
 func _host_room() -> void:
-	var err: Error = MultiplayerManager.host_multiplayer_room()
+	_local_lobby_ready = true
+	var err: Error = MultiplayerManager.host_room_with_transport(_selected_transport, {"lobby_mode": _selected_lobby_mode})
 	if err == OK:
-		_lobby_status_label.text = "Host started on port %d. Share your local IP with other players." % MultiplayerManager.GAME_PORT
+		_lobby_status_label.text = "Hosting via %s on port %d..." % [_selected_transport.to_upper(), MultiplayerManager.GAME_PORT]
+		_refresh_lobby_seats()
 	else:
 		_lobby_status_label.text = "Could not start host: %s" % error_string(err)
 
-func _join_room() -> void:
-	var host_ip := _join_ip_input.text.strip_edges()
-	if host_ip.is_empty():
-		_lobby_status_label.text = "Enter the host device's local IP address first."
+func _toggle_lobby_ready() -> void:
+	_local_lobby_ready = not _local_lobby_ready
+	MultiplayerManager.set_local_ready(_local_lobby_ready)
+	_refresh_lobby_seats()
+
+func _start_multiplayer_match() -> void:
+	if not MultiplayerManager.is_authoritative_host or MultiplayerManager.authoritative_state == null:
+		_lobby_status_label.text = "Create a room first before starting."
 		return
-	var err: Error = MultiplayerManager.join_multiplayer_room(host_ip)
+	if not MultiplayerManager.can_start_multiplayer_match():
+		_lobby_status_label.text = "Waiting for all required human players to join and mark Ready."
+		return
+	_in_multiplayer_lobby = false
+	MultiplayerManager.start_multiplayer_match(_selected_difficulty)
+	_open_gameplay_without_recreating()
+
+func _open_gameplay_without_recreating() -> void:
+	for child in get_children():
+		child.queue_free()
+	var game := GAMEPLAY_SCENE.instantiate()
+	add_child(game)
+	_page = game
+	game.return_to_menu.connect(_show_main_menu)
+	_results_session_revision = -1
+	if not MultiplayerManager.latest_player_view.is_empty():
+		game._on_player_view_updated(MultiplayerManager.latest_player_view)
+
+func _scan_nearby_rooms() -> void:
+	_discovered_rooms.clear()
+	if _lobby_discovered_box != null:
+		for c in _lobby_discovered_box.get_children():
+			c.queue_free()
+	MultiplayerManager.start_room_discovery(_selected_transport)
+	_lobby_status_label.text = "Scanning for rooms via %s..." % _selected_transport.to_upper()
+
+func _join_room() -> void:
+	var target := _join_ip_input.text.strip_edges()
+	if target.is_empty():
+		_lobby_status_label.text = "Enter a Room Code or Host IP, or tap SCAN NEARBY."
+		return
+	var room_info: Dictionary = {"host_ip": target, "room_code": target.to_upper()}
+	var err: Error = MultiplayerManager.join_room_with_transport(_selected_transport, room_info)
 	if err == OK:
-		_lobby_status_label.text = "Connection attempt started for %s. Seat assignment is not available until M2." % host_ip
+		_lobby_status_label.text = "Connecting to %s via %s..." % [target, _selected_transport.to_upper()]
 	else:
 		_lobby_status_label.text = "Could not start connection: %s" % error_string(err)
 
 func _disconnect_lobby() -> void:
-	multiplayer.multiplayer_peer = null
+	MultiplayerManager.leave_multiplayer_room()
+	_refresh_lobby_seats()
 	_lobby_status_label.text = "Disconnected. You can create or join another room."
+
+func _refresh_lobby_seats() -> void:
+	if _lobby_seats_label != null and is_instance_valid(_lobby_seats_label):
+		_lobby_seats_label.text = _format_lobby_seats()
+
+func _on_mp_room_ready(info: Dictionary) -> void:
+	if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
+		if info.has("room_code"):
+			_lobby_status_label.text = "Room Code: %s — share with players." % str(info["room_code"])
+		elif info.has("session_id"):
+			_lobby_status_label.text = "Host ready (%s). Waiting for players..." % str(info["session_id"])
+
+func _on_mp_room_discovered(info: Dictionary) -> void:
+	if not _in_multiplayer_lobby or _lobby_discovered_box == null or not is_instance_valid(_lobby_discovered_box):
+		return
+	if info.get("host", false):
+		return
+	var key := str(info.get("host_ip", info.get("endpoint_id", info.get("mac_address", info.get("room_code", "")))))
+	for existing in _discovered_rooms:
+		if str(existing.get("_key", "")) == key:
+			return
+	var entry := info.duplicate()
+	entry["_key"] = key
+	_discovered_rooms.append(entry)
+	var label_txt := "%s (%s)" % [str(info.get("room_name", "Room")), key]
+	var join_btn := _button("JOIN " + label_txt, func() -> void:
+		MultiplayerManager.join_room_with_transport(_selected_transport, info)
+		if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
+			_lobby_status_label.text = "Joining %s..." % label_txt
+	)
+	join_btn.custom_minimum_size.y = 46
+	_lobby_discovered_box.add_child(join_btn)
+
+func _on_mp_joined_room(seat: int) -> void:
+	_refresh_lobby_seats()
+	if _lobby_status_label != null and is_instance_valid(_lobby_status_label) and not MultiplayerManager.is_authoritative_host:
+		_lobby_status_label.text = "Joined at Seat %d! Waiting for host to start..." % (seat + 1)
+
+func _on_mp_seat_changed(_seat: int, _is_human: bool) -> void:
+	_refresh_lobby_seats()
+
+func _on_mp_lobby_updated(_snap: Dictionary) -> void:
+	_refresh_lobby_seats()
+
+func _on_mp_connection_error(desc: String) -> void:
+	if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
+		_lobby_status_label.text = "Connection notice: %s" % desc
 
 func _show_settings() -> void:
 	var page := _clear_page()
@@ -564,6 +757,7 @@ func _load_settings() -> void:
 		_settings["master_volume"] = clampf(float(config.get_value("audio", "master_volume", 0.8)), 0.0, 1.0)
 		_settings["sound_enabled"] = bool(config.get_value("audio", "sound_enabled", true))
 		_settings["haptics_enabled"] = bool(config.get_value("gameplay", "haptics_enabled", true))
+		_selected_difficulty = clampi(int(config.get_value("gameplay", "ai_difficulty", AIController.Difficulty.STANDARD)), AIController.Difficulty.CASUAL, AIController.Difficulty.MASTER)
 	_apply_audio_settings()
 	HapticsManager.set_haptics_enabled(bool(_settings["haptics_enabled"]))
 
@@ -572,6 +766,7 @@ func _save_settings() -> void:
 	config.set_value("audio", "master_volume", _settings["master_volume"])
 	config.set_value("audio", "sound_enabled", _settings["sound_enabled"])
 	config.set_value("gameplay", "haptics_enabled", _settings["haptics_enabled"])
+	config.set_value("gameplay", "ai_difficulty", _selected_difficulty)
 	config.save(SETTINGS_PATH)
 
 func _apply_audio_settings() -> void:
@@ -666,7 +861,12 @@ func _add_rule_paragraph(parent: VBoxContainer, body_text: String) -> void:
 	parent.add_child(body)
 
 func _on_player_view_updated(view: Dictionary) -> void:
-	if int(view.get("phase", -1)) != GameState.Phase.MATCH_OVER:
+	var p: int = int(view.get("phase", -1))
+	if _in_multiplayer_lobby and not MultiplayerManager.is_offline_solo and p != GameState.Phase.WAITING_FOR_PLAYERS and p != GameState.Phase.MATCH_OVER:
+		_in_multiplayer_lobby = false
+		_open_gameplay_without_recreating()
+		return
+	if p != GameState.Phase.MATCH_OVER:
 		return
 	var revision := int(view.get("state_revision", -1))
 	if revision == _results_session_revision:

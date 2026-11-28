@@ -178,9 +178,10 @@ static func _select_standard_card(view: Dictionary, legal_cards: Array[int], dif
 	var trump_suit: int = int(view["visible_trump_suit"]) if trump_revealed else CardDefs.Suit.NONE
 
 	if current_trick.is_empty():
-		for c in legal_cards:
-			if CardDefs.get_rank(c) == CardDefs.Rank.JACK and CardDefs.get_suit(c) != trump_suit:
-				return c
+		if difficulty != Difficulty.CASUAL:
+			for c in legal_cards:
+				if CardDefs.get_rank(c) == CardDefs.Rank.JACK and CardDefs.get_suit(c) != trump_suit:
+					return c
 		var sorted: Array[int] = legal_cards.duplicate()
 		sorted.sort_custom(func(a: int, b: int) -> bool:
 			return CardDefs.get_points(a) < CardDefs.get_points(b)
@@ -281,6 +282,21 @@ static func _sample_determinized_state(view: Dictionary, seed_offset: int) -> Ga
 	for entry in s.current_trick:
 		known_cards[int(entry["card"])] = true
 
+	# Include all cards from completed tricks and infer opponent/partner void suits
+	var seat_voids: Array[Dictionary] = [{}, {}, {}, {}]
+	for trick_rec in view.get("completed_tricks", []):
+		var plays: Array = trick_rec.get("plays", [])
+		if plays.is_empty():
+			continue
+		var led_s: int = CardDefs.get_suit(int(plays[0].get("card", -1)))
+		for p in plays:
+			var pc: int = int(p.get("card", -1))
+			var ps: int = int(p.get("seat", -1))
+			if pc >= 0:
+				known_cards[pc] = true
+				if ps >= 0 and ps < 4 and CardDefs.get_suit(pc) != led_s:
+					seat_voids[ps][led_s] = true
+
 	var unknown_pool: Array[int] = []
 	for c in CardDefs.build_full_deck():
 		if not known_cards.has(c):
@@ -315,10 +331,16 @@ static func _sample_determinized_state(view: Dictionary, seed_offset: int) -> Ga
 		else:
 			var count: int = int(hand_counts[seat])
 			var opp_h: Array[int] = []
-			for k in range(count):
-				if pool_cursor < unknown_pool.size():
-					opp_h.append(unknown_pool[pool_cursor])
-					pool_cursor += 1
+			var voids: Dictionary = seat_voids[seat]
+			# Prefer assigning cards from suits not known to be void for this seat
+			for pass_idx in range(2):
+				var idx: int = pool_cursor
+				while opp_h.size() < count and idx < unknown_pool.size():
+					var cand: int = unknown_pool[idx]
+					if cand != -1 and (pass_idx == 1 or not voids.has(CardDefs.get_suit(cand))):
+						opp_h.append(cand)
+						unknown_pool[idx] = -1
+					idx += 1
 			s.hands[seat] = opp_h
 	return s
 

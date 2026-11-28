@@ -239,7 +239,7 @@ func _build_table_ui() -> void:
 	var is_single_player: bool = MultiplayerManager.is_offline_solo
 	_hint_box_btn = Button.new()
 	_hint_box_btn.name = "HintBoxButton"
-	_hint_box_btn.visible = is_single_player
+	_hint_box_btn.visible = true
 	_hint_box_btn.anchor_left = 0.0
 	_hint_box_btn.anchor_right = 0.0
 	_hint_box_btn.anchor_top = 1.0
