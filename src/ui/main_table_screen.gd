@@ -478,7 +478,7 @@ func _build_table_ui() -> void:
 	_deal_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_deal_overlay.z_index = 50
 	add_child(_deal_overlay)
-	const CARD_BACK_PATH: String = "res://Cards/card backs/orange_back_suits_dark.png"
+	const CARD_BACK_PATH: String = "res://assets/playable/Cards/card backs/orange_back_suits_dark.png"
 	if ResourceLoader.exists(CARD_BACK_PATH):
 		_deal_back_texture = load(CARD_BACK_PATH) as Texture2D
 	else:
@@ -1125,7 +1125,7 @@ func _add_local_card_from_deck(card_id: int) -> void:
 	var asset_rank_by_domain_rank: Array[String] = ["7", "8", "12", "13", "10", "1", "9", "11"]
 	var suit_name: String = suit_names[CardDefs.get_suit(card_id)]
 	var asset_rank: String = asset_rank_by_domain_rank[CardDefs.get_rank(card_id)]
-	var texture_path: String = "res://Cards/simplecard_%s_%s.png" % [suit_name, asset_rank]
+	var texture_path: String = "res://assets/playable/Cards/simplecard_%s_%s.png" % [suit_name, asset_rank]
 	var texture: Texture2D = load(texture_path) as Texture2D if ResourceLoader.exists(texture_path) else null
 	var start_local: Vector2 = _deal_start_position_for_fan(_hand_fan)
 	var existing_ids: Array[int] = []

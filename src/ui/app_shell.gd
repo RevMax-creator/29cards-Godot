@@ -154,7 +154,7 @@ func _build_logo_fan() -> Control:
 
 	var card_two := TextureRect.new()
 	card_two.name = "LogoTwo"
-	card_two.texture = load("res://Cards/simplecard_spade_2.png") as Texture2D
+	card_two.texture = load("res://assets/playable/Cards/simplecard_spade_2.png") as Texture2D
 	card_two.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card_two.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card_two.size = Vector2(412.5, 514.5)
@@ -165,7 +165,7 @@ func _build_logo_fan() -> Control:
 
 	var card_nine := TextureRect.new()
 	card_nine.name = "LogoNine"
-	card_nine.texture = load("res://Cards/simplecard_heart_9.png") as Texture2D
+	card_nine.texture = load("res://assets/playable/Cards/simplecard_heart_9.png") as Texture2D
 	card_nine.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card_nine.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card_nine.size = Vector2(412.5, 514.5)

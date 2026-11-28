@@ -22,7 +22,7 @@ func _load_card_art(id: int) -> Texture2D:
 		return null
 	var suit_names := ["spade", "heart", "club", "diamond"]
 	var asset_rank_by_domain_rank := ["7", "8", "12", "13", "10", "1", "9", "11"]
-	var path := "res://Cards/simplecard_%s_%s.png" % [suit_names[CardDefs.get_suit(id)], asset_rank_by_domain_rank[CardDefs.get_rank(id)]]
+	var path := "res://assets/playable/Cards/simplecard_%s_%s.png" % [suit_names[CardDefs.get_suit(id)], asset_rank_by_domain_rank[CardDefs.get_rank(id)]]
 	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 
 func _gui_input(event: InputEvent) -> void:
