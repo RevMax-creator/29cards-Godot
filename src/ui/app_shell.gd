@@ -4,6 +4,19 @@ extends Control
 ## the project stays asset-light and scales with the portrait viewport.
 
 const GAMEPLAY_SCENE: PackedScene = preload("res://src/ui/main_table_screen.tscn")
+const LOGO_CARD_TWO: Texture2D = preload("res://assets/playable/Cards/simplecard_spade_2.png")
+const LOGO_CARD_NINE: Texture2D = preload("res://assets/playable/Cards/simplecard_heart_9.png")
+const MENU_BACK_BLUE: Texture2D = preload("res://assets/playable/Cards/card backs/blue_back_intricate.png")
+const MENU_BACK_BLACK: Texture2D = preload("res://assets/playable/Cards/card backs/black_back_intricate.png")
+const MENU_CHIP_STACK_RED: Texture2D = preload("res://assets/playable/Chips/chips_stacked_red.png")
+const MENU_CHIP_STACK_BLUE: Texture2D = preload("res://assets/playable/Chips/chips_stacked_blue.png")
+const MENU_CHIP_STACK_GREEN: Texture2D = preload("res://assets/playable/Chips/chips_stacked_green.png")
+const MENU_CHIP_FLAT_ORANGE: Texture2D = preload("res://assets/playable/Chips/chips_flat_orange.png")
+const MENU_CHIP_FLAT_RED: Texture2D = preload("res://assets/playable/Chips/chips_flat_red.png")
+const MENU_CHIP_FLAT_BLUE: Texture2D = preload("res://assets/playable/Chips/chips_flat_blue.png")
+const MENU_CHIP_FLAT_WHITE: Texture2D = preload("res://assets/playable/Chips/chips_flat_white.png")
+const MENU_DIE_RED: Texture2D = preload("res://assets/playable/Dice/die_red_5.png")
+const MENU_DIE_WHITE: Texture2D = preload("res://assets/playable/Dice/die_white_2.png")
 const SETTINGS_PATH: String = "user://29card_settings.cfg"
 
 var _page: Control
@@ -145,18 +158,27 @@ func _add_back_button(page: VBoxContainer, callback: Callable = Callable()) -> v
 
 func _build_logo_fan() -> Control:
 	# Stable two-card mark: the 2 sits behind/left and the 9 of hearts
-	# sits in front/right. Positions are recalculated from the available width.
+	# sits in front/right. Preloaded textures and centered anchors prevent
+	# startup pop-in or deferred layout lag.
 	var fan := Control.new()
 	fan.name = "LogoFan"
-	fan.custom_minimum_size = Vector2(0, 455)
+	fan.custom_minimum_size = Vector2(0, 640)
 	fan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fan.mouse_filter = Control.MOUSE_FILTER_PASS
 
 	var card_two := TextureRect.new()
 	card_two.name = "LogoTwo"
-	card_two.texture = load("res://assets/playable/Cards/simplecard_spade_2.png") as Texture2D
+	card_two.texture = LOGO_CARD_TWO
 	card_two.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card_two.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_two.anchor_left = 0.5
+	card_two.anchor_right = 0.5
+	card_two.anchor_top = 0.0
+	card_two.anchor_bottom = 0.0
+	card_two.offset_left = -168.0
+	card_two.offset_top = 18.0
+	card_two.offset_right = -168.0 + 412.5
+	card_two.offset_bottom = 18.0 + 514.5
 	card_two.size = Vector2(412.5, 514.5)
 	card_two.pivot_offset = card_two.size * 0.5
 	card_two.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -165,25 +187,23 @@ func _build_logo_fan() -> Control:
 
 	var card_nine := TextureRect.new()
 	card_nine.name = "LogoNine"
-	card_nine.texture = load("res://assets/playable/Cards/simplecard_heart_9.png") as Texture2D
+	card_nine.texture = LOGO_CARD_NINE
 	card_nine.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	card_nine.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	card_nine.anchor_left = 0.5
+	card_nine.anchor_right = 0.5
+	card_nine.anchor_top = 0.0
+	card_nine.anchor_bottom = 0.0
+	card_nine.offset_left = -58.0
+	card_nine.offset_top = 92.0
+	card_nine.offset_right = -58.0 + 412.5
+	card_nine.offset_bottom = 92.0 + 514.5
 	card_nine.size = Vector2(412.5, 514.5)
 	card_nine.pivot_offset = card_nine.size * 0.5
 	card_nine.mouse_filter = Control.MOUSE_FILTER_STOP
 	card_nine.rotation = deg_to_rad(9.0)
 	# Added second so the 9 is visibly in front of the 2.
 	fan.add_child(card_nine)
-
-	var layout_cards := func() -> void:
-		var center_x: float = fan.size.x * 0.5
-		card_two.position = Vector2(center_x - 168.0, 18.0)
-		card_nine.position = Vector2(center_x - 58.0, 92.0)
-
-	fan.resized.connect(layout_cards)
-	# Set initial positions immediately; the resized callback keeps them
-	# centred on narrow and wide portrait devices.
-	call_deferred("_layout_logo_cards", fan, card_two, card_nine)
 
 	var animate_card := func(card: TextureRect, rest_rotation: float) -> void:
 		var tween := card.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -202,13 +222,6 @@ func _build_logo_fan() -> Control:
 	)
 	return fan
 
-func _layout_logo_cards(fan: Control, card_two: TextureRect, card_nine: TextureRect) -> void:
-	if not is_instance_valid(fan) or not is_instance_valid(card_two) or not is_instance_valid(card_nine):
-		return
-	var center_x: float = fan.size.x * 0.5
-	card_two.position = Vector2(center_x - 168.0, 18.0)
-	card_nine.position = Vector2(center_x - 58.0, 92.0)
-
 func _add_flexible_space(page: VBoxContainer) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -216,31 +229,293 @@ func _add_flexible_space(page: VBoxContainer) -> void:
 
 func _show_main_menu() -> void:
 	var page := _clear_page()
+	var margin_node: Node = page.get_parent().get_parent()
+	_add_main_menu_backdrop(margin_node)
+
+	# Top breathing room + semicircular capsule player identity pill
+	var top_pad := Control.new()
+	top_pad.custom_minimum_size = Vector2(0, 52)
+	page.add_child(top_pad)
+
+	var pill_center := CenterContainer.new()
+	pill_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	page.add_child(pill_center)
+	var id_pill := PanelContainer.new()
+	var pill_style := ThemePalette.create_panel_style(Color(0.06, 0.10, 0.16, 0.90), ThemePalette.TABLE_BORDER_EMERALD, 48, 2)
+	pill_style.content_margin_left = 24
+	pill_style.content_margin_right = 32
+	pill_style.content_margin_top = 12
+	pill_style.content_margin_bottom = 12
+	id_pill.add_theme_stylebox_override("panel", pill_style)
+	pill_center.add_child(id_pill)
+	var id_row := HBoxContainer.new()
+	id_row.add_theme_constant_override("separation", 14)
+	id_pill.add_child(id_row)
+	var id_avatar := TextureRect.new()
+	id_avatar.custom_minimum_size = Vector2(58, 58)
+	id_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	id_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	id_avatar.texture = PlayerProfile.get_avatar_texture()
+	id_row.add_child(id_avatar)
+	var id_name := _label(PlayerProfile.display_name, 28, ThemePalette.TEXT_PRIMARY)
+	id_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	id_row.add_child(id_name)
+
 	_add_flexible_space(page)
-	var logo := _build_logo_fan()
-	page.add_child(logo)
+
+	# Hero composition: card backs + 2/9 card fan + flanking poker chips & dice
+	var hero := _build_main_menu_hero()
+	page.add_child(hero)
+
 	_add_flexible_space(page)
 
 	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 12)
+	actions.add_theme_constant_override("separation", 16)
 	page.add_child(actions)
-	var single := _button("SINGLE PLAYER", Callable(self, "_show_solo_difficulty"), true, "res://src/ui/icons/single_player.svg")
-	single.custom_minimum_size.y = 66
+	var single := _menu_button("SINGLE PLAYER", Callable(self, "_show_solo_difficulty"), true, "res://src/ui/icons/single_player.svg")
+	single.custom_minimum_size.y = 108
 	actions.add_child(single)
 	if SaveManager.has_valid_solo_save():
-		var resume := _button("CONTINUE", Callable(self, "_continue_solo_match"), false, "res://src/ui/icons/play.svg")
-		resume.custom_minimum_size.y = 66
+		var resume := _menu_button("CONTINUE", Callable(self, "_continue_solo_match"), false, "res://src/ui/icons/play.svg")
+		resume.custom_minimum_size.y = 98
 		actions.add_child(resume)
-	var multiplayer_button := _button("MULTIPLAYER", Callable(self, "_show_multiplayer_lobby"), false, "res://src/ui/icons/groups.svg")
-	multiplayer_button.custom_minimum_size.y = 66
+	var multiplayer_button := _menu_button("MULTIPLAYER", Callable(self, "_show_multiplayer_lobby"), false, "res://src/ui/icons/groups.svg")
+	multiplayer_button.custom_minimum_size.y = 98
 	actions.add_child(multiplayer_button)
-	var settings_button := _button("SETTINGS", Callable(self, "_show_settings"), false, "res://src/ui/icons/settings.svg")
-	settings_button.custom_minimum_size.y = 66
+	var settings_button := _menu_button("SETTINGS", Callable(self, "_show_settings"), false, "res://src/ui/icons/settings.svg")
+	settings_button.custom_minimum_size.y = 98
 	actions.add_child(settings_button)
 
-	var help := _button("HOW TO PLAY", Callable(self, "_show_rules_help"), false, "res://src/ui/icons/info.svg")
-	help.custom_minimum_size.y = 54
+	var help := _menu_button("HOW TO PLAY", Callable(self, "_show_rules_help"), false, "res://src/ui/icons/info.svg")
+	help.custom_minimum_size.y = 88
 	actions.add_child(help)
+
+	var bottom_pad := Control.new()
+	bottom_pad.custom_minimum_size = Vector2(0, 24)
+	page.add_child(bottom_pad)
+
+func _add_main_menu_backdrop(margin_node: Node) -> void:
+	# Emerald felt table frame, visible corner suit watermarks, and top-right poker chip pattern.
+	var felt_frame := Panel.new()
+	felt_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	felt_frame.offset_left = 22
+	felt_frame.offset_right = -22
+	felt_frame.offset_top = 42
+	felt_frame.offset_bottom = -22
+	felt_frame.clip_contents = true
+	felt_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var felt_style := StyleBoxFlat.new()
+	felt_style.bg_color = Color("#08291F")
+	felt_style.border_color = Color("#1B6B52")
+	felt_style.set_border_width_all(3)
+	felt_style.set_corner_radius_all(36)
+	felt_style.shadow_color = Color(0, 0, 0, 0.45)
+	felt_style.shadow_size = 24
+	felt_frame.add_theme_stylebox_override("panel", felt_style)
+	add_child(felt_frame)
+	# Insert immediately before the active MarginContainer so it never falls behind the old queued nodes.
+	move_child(felt_frame, margin_node.get_index())
+
+	var corner_suits := [
+		{"sym": "♠", "col": Color(0.88, 0.96, 0.92, 0.24), "ax": 0.0, "ay": 0.0, "ox": 42.0, "oy": 40.0},
+		{"sym": "♥", "col": Color(0.95, 0.28, 0.38, 0.25), "ax": 1.0, "ay": 0.0, "ox": -132.0, "oy": 40.0},
+		{"sym": "♣", "col": Color(0.88, 0.96, 0.92, 0.22), "ax": 0.0, "ay": 1.0, "ox": 42.0, "oy": -132.0},
+		{"sym": "♦", "col": Color(0.95, 0.28, 0.38, 0.25), "ax": 1.0, "ay": 1.0, "ox": -132.0, "oy": -132.0},
+	]
+	for cs in corner_suits:
+		var lbl := Label.new()
+		lbl.text = str(cs["sym"])
+		lbl.anchor_left = float(cs["ax"])
+		lbl.anchor_right = float(cs["ax"])
+		lbl.anchor_top = float(cs["ay"])
+		lbl.anchor_bottom = float(cs["ay"])
+		lbl.offset_left = float(cs["ox"])
+		lbl.offset_top = float(cs["oy"])
+		lbl.offset_right = float(cs["ox"]) + 90.0
+		lbl.offset_bottom = float(cs["oy"]) + 90.0
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		lbl.add_theme_font_size_override("font_size", 82)
+		lbl.add_theme_color_override("font_color", cs["col"])
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		felt_frame.add_child(lbl)
+
+	# Corner sweep of poker chips bleeding cleanly across the top-right felt edge
+	var corner_chips := [
+		{"tex": MENU_CHIP_FLAT_ORANGE, "x": -215.0, "y": -30.0, "sz": 112.0, "rot": -22.0},
+		{"tex": MENU_CHIP_STACK_GREEN, "x": -118.0, "y": -32.0, "sz": 168.0, "rot": -8.0},
+		{"tex": MENU_CHIP_FLAT_BLUE,   "x": -82.0,  "y": 112.0, "sz": 120.0, "rot": 26.0},
+		{"tex": MENU_CHIP_FLAT_WHITE,  "x": -46.0,  "y": 212.0, "sz": 90.0,  "rot": -14.0},
+	]
+	for cc in corner_chips:
+		var chip := TextureRect.new()
+		chip.texture = cc["tex"]
+		chip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		chip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		chip.anchor_left = 1.0
+		chip.anchor_right = 1.0
+		chip.anchor_top = 0.0
+		chip.anchor_bottom = 0.0
+		var sz: float = float(cc["sz"])
+		chip.offset_left = float(cc["x"])
+		chip.offset_top = float(cc["y"])
+		chip.offset_right = float(cc["x"]) + sz
+		chip.offset_bottom = float(cc["y"]) + sz
+		chip.pivot_offset = Vector2(sz * 0.5, sz * 0.5)
+		chip.rotation = deg_to_rad(float(cc["rot"]))
+		chip.modulate = Color(1, 1, 1, 0.92)
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		felt_frame.add_child(chip)
+
+	# Yo-yo poker chip: rests in the top-right cluster, drops down on a gold string,
+	# then reels smoothly back to the exact same starting position.
+	var yoyo_home_x: float = -186.0
+	var yoyo_home_y: float = 54.0
+	var yoyo_sz: float = 98.0
+	var yoyo_drop: float = 210.0
+
+	var yoyo_string := ColorRect.new()
+	yoyo_string.color = Color(0.83, 0.69, 0.22, 0.78)
+	yoyo_string.anchor_left = 1.0
+	yoyo_string.anchor_right = 1.0
+	yoyo_string.anchor_top = 0.0
+	yoyo_string.anchor_bottom = 0.0
+	yoyo_string.offset_left = yoyo_home_x + yoyo_sz * 0.5 - 1.5
+	yoyo_string.offset_top = 0.0
+	yoyo_string.offset_right = yoyo_home_x + yoyo_sz * 0.5 + 1.5
+	yoyo_string.offset_bottom = yoyo_home_y + yoyo_sz * 0.5
+	yoyo_string.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	felt_frame.add_child(yoyo_string)
+	felt_frame.move_child(yoyo_string, 4)
+
+	var yoyo_chip := TextureRect.new()
+	yoyo_chip.texture = MENU_CHIP_FLAT_RED
+	yoyo_chip.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	yoyo_chip.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	yoyo_chip.anchor_left = 1.0
+	yoyo_chip.anchor_right = 1.0
+	yoyo_chip.anchor_top = 0.0
+	yoyo_chip.anchor_bottom = 0.0
+	yoyo_chip.offset_left = yoyo_home_x
+	yoyo_chip.offset_top = yoyo_home_y
+	yoyo_chip.offset_right = yoyo_home_x + yoyo_sz
+	yoyo_chip.offset_bottom = yoyo_home_y + yoyo_sz
+	yoyo_chip.pivot_offset = Vector2(yoyo_sz * 0.5, yoyo_sz * 0.5)
+	yoyo_chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	felt_frame.add_child(yoyo_chip)
+
+	var yoyo_tw: Tween = yoyo_chip.create_tween().set_loops()
+	yoyo_tw.tween_interval(1.0)
+	# Drop down like a yo-yo while spinning
+	yoyo_tw.set_parallel(true)
+	yoyo_tw.tween_property(yoyo_chip, "offset_top", yoyo_home_y + yoyo_drop, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	yoyo_tw.tween_property(yoyo_chip, "offset_bottom", yoyo_home_y + yoyo_sz + yoyo_drop, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	yoyo_tw.tween_property(yoyo_chip, "rotation", TAU, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	yoyo_tw.tween_property(yoyo_string, "offset_bottom", yoyo_home_y + yoyo_sz * 0.5 + yoyo_drop, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	yoyo_tw.set_parallel(false)
+	yoyo_tw.tween_interval(0.15)
+	# Reel back up to exact home position
+	yoyo_tw.set_parallel(true)
+	yoyo_tw.tween_property(yoyo_chip, "offset_top", yoyo_home_y, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	yoyo_tw.tween_property(yoyo_chip, "offset_bottom", yoyo_home_y + yoyo_sz, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	yoyo_tw.tween_property(yoyo_chip, "rotation", 0.0, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	yoyo_tw.tween_property(yoyo_string, "offset_bottom", yoyo_home_y + yoyo_sz * 0.5, 0.65).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	yoyo_tw.set_parallel(false)
+	yoyo_tw.tween_interval(1.6)
+
+func _build_main_menu_hero() -> Control:
+	var hero := Control.new()
+	hero.name = "MainMenuHero"
+	hero.custom_minimum_size = Vector2(0, 640)
+	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero.mouse_filter = Control.MOUSE_FILTER_PASS
+
+	# Flanking card backs behind the 2/9 fan
+	var back_left := TextureRect.new()
+	back_left.texture = MENU_BACK_BLUE
+	back_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	back_left.anchor_left = 0.5
+	back_left.anchor_right = 0.5
+	back_left.offset_left = -330.0
+	back_left.offset_top = 80.0
+	back_left.offset_right = -330.0 + 300.0
+	back_left.offset_bottom = 80.0 + 380.0
+	back_left.pivot_offset = Vector2(150.0, 190.0)
+	back_left.rotation = deg_to_rad(-24.0)
+	back_left.modulate = Color(1, 1, 1, 0.85)
+	back_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero.add_child(back_left)
+
+	var back_right := TextureRect.new()
+	back_right.texture = MENU_BACK_BLACK
+	back_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	back_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	back_right.anchor_left = 0.5
+	back_right.anchor_right = 0.5
+	back_right.offset_left = 108.0
+	back_right.offset_top = 64.0
+	back_right.offset_right = 108.0 + 300.0
+	back_right.offset_bottom = 64.0 + 380.0
+	back_right.pivot_offset = Vector2(150.0, 190.0)
+	back_right.rotation = deg_to_rad(28.0)
+	back_right.modulate = Color(1, 1, 1, 0.85)
+	back_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero.add_child(back_right)
+
+	# Existing interactive 2/9 card fan
+	var fan := _build_logo_fan()
+	fan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hero.add_child(fan)
+
+	# Poker chips & dice flanking the bottom of the card spread
+	var chip_left := _make_menu_prop(MENU_CHIP_STACK_RED, Vector2(-360.0, 390.0), Vector2(140.0, 140.0), -10.0)
+	var chip_flat := _make_menu_prop(MENU_CHIP_FLAT_ORANGE, Vector2(-245.0, 470.0), Vector2(104.0, 104.0), 14.0)
+	var chip_right := _make_menu_prop(MENU_CHIP_STACK_BLUE, Vector2(225.0, 385.0), Vector2(140.0, 140.0), 8.0)
+	var die_red := _make_menu_prop(MENU_DIE_RED, Vector2(-315.0, 265.0), Vector2(88.0, 88.0), -16.0)
+	var die_white := _make_menu_prop(MENU_DIE_WHITE, Vector2(295.0, 230.0), Vector2(88.0, 88.0), 18.0)
+	hero.add_child(chip_left)
+	hero.add_child(chip_flat)
+	hero.add_child(chip_right)
+	hero.add_child(die_red)
+	hero.add_child(die_white)
+
+	# Lively floating bob on the two flanking chip stacks
+	for prop: TextureRect in [chip_left, chip_right]:
+		var base_y: float = prop.offset_top
+		var tw: Tween = prop.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(prop, "offset_top", base_y - 24.0, 1.35)
+		tw.tween_property(prop, "offset_top", base_y, 1.35)
+
+	return hero
+
+func _make_menu_prop(tex: Texture2D, pos_offset: Vector2, prop_size: Vector2, rot_deg: float) -> TextureRect:
+	var prop := TextureRect.new()
+	prop.texture = tex
+	prop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	prop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	prop.anchor_left = 0.5
+	prop.anchor_right = 0.5
+	prop.offset_left = pos_offset.x
+	prop.offset_top = pos_offset.y
+	prop.offset_right = pos_offset.x + prop_size.x
+	prop.offset_bottom = pos_offset.y + prop_size.y
+	prop.pivot_offset = prop_size * 0.5
+	prop.rotation = deg_to_rad(rot_deg)
+	prop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return prop
+
+func _menu_button(text_value: String, callback: Callable, primary: bool = false, icon_path: String = "") -> Button:
+	var button := _button(text_value, callback, primary, icon_path)
+	button.expand_icon = true
+	button.add_theme_constant_override("icon_max_width", 36)
+	button.add_theme_font_size_override("font_size", 36)
+	var bg := ThemePalette.TABLE_FELT_EMERALD if primary else Color("#121D2B")
+	var border := ThemePalette.ACCENT_WARM_GOLD if primary else ThemePalette.TABLE_BORDER_EMERALD
+	button.add_theme_stylebox_override("normal", ThemePalette.create_button_style(bg, border, 20))
+	button.add_theme_stylebox_override("hover", ThemePalette.create_button_style(bg.lightened(0.12), ThemePalette.ACCENT_CYAN, 20))
+	button.add_theme_stylebox_override("pressed", ThemePalette.create_button_style(bg.darkened(0.15), ThemePalette.ACCENT_WARM_GOLD, 20))
+	return button
 
 func _show_solo_difficulty() -> void:
 	var page := _clear_page()
@@ -370,7 +645,8 @@ func _show_multiplayer_lobby() -> void:
 	identity_panel.add_child(_label("YOUR PLAYER ID", 15, ThemePalette.ACCENT_CYAN))
 	var identity_row := HBoxContainer.new()
 	identity_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	identity_row.add_theme_constant_override("separation", 12)
+	identity_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	identity_row.add_theme_constant_override("separation", 14)
 	identity_panel.add_child(identity_row)
 	var identity_avatar := TextureRect.new()
 	identity_avatar.custom_minimum_size = Vector2(52, 52)
@@ -378,7 +654,15 @@ func _show_multiplayer_lobby() -> void:
 	identity_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	identity_avatar.texture = PlayerProfile.get_avatar_texture()
 	identity_row.add_child(identity_avatar)
-	identity_row.add_child(_label(PlayerProfile.display_name, 18, ThemePalette.TEXT_PRIMARY))
+	var identity_name := _label(PlayerProfile.display_name, 20, ThemePalette.TEXT_PRIMARY)
+	identity_name.name = "MultiplayerPlayerName"
+	identity_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	identity_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	identity_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	identity_name.clip_text = true
+	identity_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	identity_name.custom_minimum_size = Vector2(0, 52)
+	identity_row.add_child(identity_name)
 
 	var transport_panel := _panel(page)
 	transport_panel.add_child(_label("CONNECTION MODE", 18, ThemePalette.ACCENT_CYAN))
@@ -388,13 +672,15 @@ func _show_multiplayer_lobby() -> void:
 		var tid: String = str(tr["id"])
 		var is_avail: bool = bool(tr["available"])
 		var is_sel: bool = tid == _selected_transport
-		var prefix: String = "[x] " if is_sel else "[ ] "
 		var suffix: String = "" if is_avail else " (Unavailable)"
-		var btn := _button(prefix + str(tr["name"]) + suffix, func() -> void:
+		var btn := _button(str(tr["name"]) + suffix, func() -> void:
 			_selected_transport = tid
 			_show_multiplayer_lobby()
 		, is_sel)
 		btn.custom_minimum_size.y = 48
+		if is_sel:
+			btn.add_theme_stylebox_override("normal", ThemePalette.create_button_style(Color("#123946"), ThemePalette.ACCENT_CYAN, 16))
+			btn.add_theme_color_override("font_color", Color("#E9FCFF"))
 		transport_panel.add_child(btn)
 		if is_sel:
 			selected_note = str(tr["note"])
@@ -410,7 +696,7 @@ func _show_multiplayer_lobby() -> void:
 	for mc in mode_choices:
 		var mid: int = int(mc["id"])
 		var is_msel: bool = mid == _selected_lobby_mode
-		var mbtn := _button(("[x] " if is_msel else "[ ] ") + str(mc["label"]), func() -> void:
+		var mbtn := _button(str(mc["label"]), func() -> void:
 			if MultiplayerManager.is_authoritative_host and MultiplayerManager._session != null:
 				if not MultiplayerManager.set_lobby_mode(mid as NetworkSession.LobbyMode):
 					_lobby_status_label.text = "Cannot switch to 2-human mode while >2 humans are connected."
@@ -419,6 +705,9 @@ func _show_multiplayer_lobby() -> void:
 			_show_multiplayer_lobby()
 		, is_msel)
 		mbtn.custom_minimum_size.y = 44
+		if is_msel:
+			mbtn.add_theme_stylebox_override("normal", ThemePalette.create_button_style(Color("#123946"), ThemePalette.ACCENT_CYAN, 16))
+			mbtn.add_theme_color_override("font_color", Color("#E9FCFF"))
 		host_panel.add_child(mbtn)
 
 	host_panel.add_child(_button("CREATE ROOM", Callable(self, "_host_room"), true))
@@ -474,7 +763,7 @@ func _format_lobby_seats() -> String:
 			elif st == NetworkSession.SeatStatus.SUSPENDED:
 				tag = "RECONNECTING"
 			var display: String = sname if not sname.is_empty() else "Waiting..."
-			lines.append("Seat %d (Team %d): %s [%s]" % [seat_idx + 1, team_num, display, tag])
+			lines.append("Seat %d (Team %d): %s — %s" % [seat_idx + 1, team_num, display, tag])
 		return "\n".join(lines)
 
 	var seats: Array[Dictionary] = MultiplayerManager.get_lobby_seat_summary()

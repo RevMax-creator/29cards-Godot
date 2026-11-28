@@ -21,6 +21,7 @@ func _ready() -> void:
 	_test_bidding_panel_ui_dimensions_and_layout()
 	_test_enlarged_cards_and_trick_corner_overlap()
 	_test_pass_22_17_audio_pipeline()
+	_test_ui_polish_and_shuffle_overlay()
 	print("==================================================")
 	print("QA TEST RESULTS: %d PASSED | %d FAILED" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -295,3 +296,43 @@ func _test_pass_22_17_audio_pipeline() -> void:
 	_assert_true(not AudioManager.is_voice_playing(), "H-09b: AudioManager.is_voice_playing() reports idle once voice stops")
 
 	screen.queue_free()
+
+func _test_ui_polish_and_shuffle_overlay() -> void:
+	var shell_scene: PackedScene = load("res://src/ui/app_shell.tscn") as PackedScene
+	var shell: Control = shell_scene.instantiate() as Control
+	add_child(shell)
+	_assert_true(shell.LOGO_CARD_TWO != null and shell.LOGO_CARD_NINE != null, "I-01: 29 Cards logo textures are preloaded at boot")
+
+	shell._show_multiplayer_lobby()
+	var found_markdown_prefix: bool = false
+	var mp_name_label: Label = null
+	var stack: Array[Node] = [shell]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Button:
+			var btxt: String = (node as Button).text
+			if btxt.contains("[x]") or btxt.contains("[ ]"):
+				found_markdown_prefix = true
+		elif node is Label and node.name == "MultiplayerPlayerName":
+			mp_name_label = node as Label
+		for c in node.get_children():
+			stack.append(c)
+	_assert_true(not found_markdown_prefix, "I-02a: Multiplayer selection items contain no [x] or [ ] markdown tokens")
+	_assert_true(mp_name_label != null and mp_name_label.autowrap_mode == TextServer.AUTOWRAP_OFF, "I-02b: Multiplayer player name prevents vertical character wrapping")
+	shell.queue_free()
+
+	var table_scene: PackedScene = load("res://src/ui/main_table_screen.tscn") as PackedScene
+	var screen: MainTableScreen = table_scene.instantiate() as MainTableScreen
+	add_child(screen)
+	_assert_true(is_instance_valid(screen._shuffle_indicator) and not screen._shuffle_indicator.visible, "I-03a: Shuffle indicator overlay exists and starts hidden")
+	screen._set_shuffle_indicator_visible(true)
+	var shown_ok: bool = screen._shuffle_indicator.visible and is_instance_valid(screen._shuffle_label) and not screen._shuffle_label.text.is_empty() and is_instance_valid(screen._shuffle_icon_left)
+	screen._set_shuffle_indicator_visible(false)
+	_assert_true(shown_ok and not screen._shuffle_indicator.visible, "I-03b: Shuffle indicator shows card icon and text during shuffle and hides cleanly")
+	screen.queue_free()
+
+	var splash_path: String = str(ProjectSettings.get_setting("application/boot_splash/image", ""))
+	var splash_show: bool = bool(ProjectSettings.get_setting("application/boot_splash/show_image", false))
+	var splash_stretch: int = int(ProjectSettings.get_setting("application/boot_splash/stretch_mode", -1))
+	var splash_tex: Texture2D = load(splash_path) as Texture2D if not splash_path.is_empty() else null
+	_assert_true(splash_path == "res://assets/boot_splash_logo.png" and splash_show and splash_stretch == 0 and splash_tex != null, "I-04: Boot splash configured with centered 29 Cards logo texture")

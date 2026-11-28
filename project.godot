@@ -19,6 +19,8 @@ config/version="1.0.0"
 run/main_scene="res://src/ui/app_shell.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.0392157, 0.054902, 0.0901961, 1)
+boot_splash/stretch_mode=0
+boot_splash/image="res://assets/boot_splash_logo.png"
 
 [autoload]
 

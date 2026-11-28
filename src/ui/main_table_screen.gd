@@ -38,6 +38,12 @@ var _trick_arena: Control
 var _action_panel: PanelContainer
 var _action_content: VBoxContainer
 
+var _shuffle_indicator: PanelContainer
+var _shuffle_icon_left: TextureRect
+var _shuffle_icon_right: TextureRect
+var _shuffle_label: Label
+var _shuffle_indicator_tween: Tween
+
 var _card_fan_container: Control
 var _hint_box_btn: Button
 var _hint_popup: PanelContainer
@@ -483,6 +489,76 @@ func _build_table_ui() -> void:
 		_deal_back_texture = load(CARD_BACK_PATH) as Texture2D
 	else:
 		push_warning("Card back texture not found: " + CARD_BACK_PATH)
+
+	_shuffle_indicator = PanelContainer.new()
+	_shuffle_indicator.name = "ShuffleIndicator"
+	_shuffle_indicator.anchor_left = 0.5
+	_shuffle_indicator.anchor_right = 0.5
+	_shuffle_indicator.anchor_top = 0.42
+	_shuffle_indicator.anchor_bottom = 0.42
+	_shuffle_indicator.offset_left = -190
+	_shuffle_indicator.offset_right = 190
+	_shuffle_indicator.offset_top = -48
+	_shuffle_indicator.offset_bottom = 48
+	_shuffle_indicator.z_index = 95
+	_shuffle_indicator.z_as_relative = false
+	_shuffle_indicator.visible = false
+	_shuffle_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shuffle_style := _create_box_style(Color(0.05, 0.11, 0.16, 0.88), Color("#00D9E8"), 18, 2)
+	shuffle_style.shadow_color = Color(0.0, 0.85, 0.95, 0.32)
+	shuffle_style.shadow_size = 12
+	shuffle_style.shadow_offset = Vector2.ZERO
+	shuffle_style.content_margin_left = 20
+	shuffle_style.content_margin_right = 20
+	shuffle_style.content_margin_top = 12
+	shuffle_style.content_margin_bottom = 12
+	_shuffle_indicator.add_theme_stylebox_override("panel", shuffle_style)
+	_table_overlay.add_child(_shuffle_indicator)
+
+	var shuffle_row := HBoxContainer.new()
+	shuffle_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	shuffle_row.add_theme_constant_override("separation", 16)
+	shuffle_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shuffle_indicator.add_child(shuffle_row)
+
+	var shuffle_icon_wrap := Control.new()
+	shuffle_icon_wrap.custom_minimum_size = Vector2(54, 48)
+	shuffle_icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shuffle_row.add_child(shuffle_icon_wrap)
+
+	_shuffle_icon_left = TextureRect.new()
+	_shuffle_icon_left.custom_minimum_size = Vector2(30, 42)
+	_shuffle_icon_left.size = Vector2(30, 42)
+	_shuffle_icon_left.position = Vector2(4, 3)
+	_shuffle_icon_left.pivot_offset = Vector2(15, 21)
+	_shuffle_icon_left.rotation = deg_to_rad(-11.0)
+	_shuffle_icon_left.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shuffle_icon_left.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_shuffle_icon_left.texture = _deal_back_texture
+	_shuffle_icon_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shuffle_icon_wrap.add_child(_shuffle_icon_left)
+
+	_shuffle_icon_right = TextureRect.new()
+	_shuffle_icon_right.custom_minimum_size = Vector2(30, 42)
+	_shuffle_icon_right.size = Vector2(30, 42)
+	_shuffle_icon_right.position = Vector2(20, 3)
+	_shuffle_icon_right.pivot_offset = Vector2(15, 21)
+	_shuffle_icon_right.rotation = deg_to_rad(11.0)
+	_shuffle_icon_right.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_shuffle_icon_right.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_shuffle_icon_right.texture = _deal_back_texture
+	_shuffle_icon_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shuffle_icon_wrap.add_child(_shuffle_icon_right)
+
+	_shuffle_label = Label.new()
+	_shuffle_label.name = "ShuffleText"
+	_shuffle_label.text = "SHUFFLING DECK..."
+	_shuffle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shuffle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_shuffle_label.add_theme_font_size_override("font_size", 22)
+	_shuffle_label.add_theme_color_override("font_color", Color("#E8FBFF"))
+	_shuffle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shuffle_row.add_child(_shuffle_label)
 
 
 func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent: Color, anchor: Vector2, fan_offset_dir: Vector2) -> void:
@@ -933,6 +1009,7 @@ func _sync_deal_from_player_view(view: Dictionary, viewer_seat: int) -> void:
 		MultiplayerManager.set_trick_collection_busy(false)
 		_last_completed_trick_count = 0
 		_clear_trick_slots()
+		_set_shuffle_indicator_visible(false)
 		for relative_seat in [1, 2, 3]:
 			if _opponent_card_fans.has(relative_seat):
 				var remote_fan: Control = _opponent_card_fans[relative_seat] as Control
@@ -981,6 +1058,28 @@ func _sync_deal_from_player_view(view: Dictionary, viewer_seat: int) -> void:
 		_run_clockwise_deal_queue()
 
 
+func _set_shuffle_indicator_visible(show_indicator: bool) -> void:
+	if _shuffle_indicator_tween != null and _shuffle_indicator_tween.is_valid():
+		_shuffle_indicator_tween.kill()
+	_shuffle_indicator_tween = null
+	if not is_instance_valid(_shuffle_indicator):
+		return
+	_shuffle_indicator.visible = show_indicator
+	if is_instance_valid(_shuffle_icon_left):
+		_shuffle_icon_left.position = Vector2(4, 3)
+		_shuffle_icon_left.rotation = deg_to_rad(-11.0)
+	if is_instance_valid(_shuffle_icon_right):
+		_shuffle_icon_right.position = Vector2(20, 3)
+		_shuffle_icon_right.rotation = deg_to_rad(11.0)
+	if not show_indicator or not is_inside_tree():
+		return
+	_shuffle_indicator_tween = create_tween().set_loops()
+	_shuffle_indicator_tween.tween_property(_shuffle_icon_left, "position:x", 10.0, 0.14).set_trans(Tween.TRANS_SINE)
+	_shuffle_indicator_tween.parallel().tween_property(_shuffle_icon_right, "position:x", 14.0, 0.14).set_trans(Tween.TRANS_SINE)
+	_shuffle_indicator_tween.tween_property(_shuffle_icon_left, "position:x", 2.0, 0.14).set_trans(Tween.TRANS_SINE)
+	_shuffle_indicator_tween.parallel().tween_property(_shuffle_icon_right, "position:x", 22.0, 0.14).set_trans(Tween.TRANS_SINE)
+
+
 func _run_clockwise_deal_queue() -> void:
 	if _deal_animation_running:
 		return
@@ -1005,11 +1104,13 @@ func _run_clockwise_deal_queue() -> void:
 		var batch_hand_number: int = int(batch.get("hand_number", -1))
 		var is_initial_batch: bool = bool(batch.get("is_initial_batch", false))
 		if batch_hand_number != _last_shuffle_hand_number:
+			_set_shuffle_indicator_visible(true)
 			AudioManager.play_sfx("shuffle", 0.0, 0.50)
 			_last_shuffle_hand_number = batch_hand_number
 			# Let the entire 1.3x-quickened shuffle play before dealing the first card.
 			var shuffle_wait: float = maxf(AudioManager.get_sfx_length("shuffle"), 2.185) + 0.08
 			await get_tree().create_timer(shuffle_wait).timeout
+			_set_shuffle_indicator_visible(false)
 			if batch_generation != _deal_generation:
 				batch_cancelled = true
 				continue
