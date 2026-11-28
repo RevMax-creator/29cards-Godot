@@ -56,10 +56,12 @@ func start_host(session_id: String, options: Dictionary = {}) -> Error:
 	var err: Error = _signaling.connect_to_server(server_url)
 	if err != OK:
 		return err
-	# After WebSocket opens, request room creation.
-	await get_tree().process_frame
-	_signaling.request_create_room()
+	# After WebSocket opens, request room creation on the next frame.
 	state = TransportState.HOSTING
+	get_tree().process_frame.connect(func() -> void:
+		if is_instance_valid(_signaling):
+			_signaling.request_create_room()
+	, CONNECT_ONE_SHOT)
 	return OK
 
 func stop_host() -> void:
@@ -82,9 +84,11 @@ func join_room(room_info: Dictionary) -> Error:
 	var err: Error = _signaling.connect_to_server(server_url)
 	if err != OK:
 		return err
-	await get_tree().process_frame
-	_signaling.request_join_room(code)
 	state = TransportState.CONNECTING
+	get_tree().process_frame.connect(func() -> void:
+		if is_instance_valid(_signaling):
+			_signaling.request_join_room(code)
+	, CONNECT_ONE_SHOT)
 	return OK
 
 # ── Sending ──────────────────────────────────────────────────────────────────
