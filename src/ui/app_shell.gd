@@ -663,13 +663,12 @@ func _show_solo_difficulty() -> void:
 
 	_add_flexible_space(page)
 
-	var start := _menu_button("Start Match", Callable(self, "_start_solo_match"), true, "res://src/ui/icons/play.svg")
-	start.custom_minimum_size.y = 104
-	start.add_theme_font_size_override("font_size", 34)
+	var start := _menu_button("START MATCH", Callable(self, "_start_solo_match"), true, "res://src/ui/icons/play.svg")
+	start.custom_minimum_size.y = 108
 	page.add_child(start)
 
 	var bottom_pad := Control.new()
-	bottom_pad.custom_minimum_size = Vector2(0, 16)
+	bottom_pad.custom_minimum_size = Vector2(0, 24)
 	page.add_child(bottom_pad)
 
 func _difficulty_tile(choice: Dictionary) -> Button:

@@ -16,21 +16,21 @@ func _init() -> void:
 		# Project stretches 1080px width in canvas_items/expand mode; effective logical height scales with aspect.
 		var logical_height: float = BASE_CANVAS_WIDTH * float(res.y) / float(res.x)
 		var arena_width: float = BASE_CANVAS_WIDTH - 24.0
-		var arena_height: float = logical_height - 10.0 - 8.0 - 56.0 - 7.0
+		var arena_height: float = logical_height - 10.0 - 8.0 - 62.0 - 7.0
 
 		# Trick diamond bounds for 130x182 (+20%) cards at spread X=114, Y=160:
 		var diamond_width: float = 114.0 * 2.0 + 130.0 # 358 px
 		var diamond_height: float = 160.0 * 2.0 + 182.0 # 502 px
 
-		# Center lane between left opponent profile (max X=279.6) and right opponent profile (min X=800.4)
-		var center_lane_width: float = (0.88 * arena_width - 150.0) - (0.12 * arena_width + 150.0)
+		# Center lane between left opponent profile (max X=257.36) and right opponent profile (min X=798.64)
+		var center_lane_width: float = (0.94 * arena_width - 194.0) - (0.06 * arena_width + 194.0)
 		assert(diamond_width <= center_lane_width, "Diamond width %f exceeds center lane %f at %dx%d" % [diamond_width, center_lane_width, res.x, res.y])
 
 		# Vertical clearance between partner profile bottom and player profile top
 		var diamond_top: float = 0.42 * arena_height - diamond_height * 0.5
 		var diamond_bottom: float = 0.42 * arena_height + diamond_height * 0.5
-		var partner_bottom: float = 0.15 * arena_height + 54.0
-		var player_top: float = 0.77 * arena_height - 54.0
+		var partner_bottom: float = 0.15 * arena_height + 68.0
+		var player_top: float = 0.77 * arena_height - 68.0
 		assert(diamond_top > partner_bottom, "Trick top %f overlaps partner profile %f at %dx%d" % [diamond_top, partner_bottom, res.x, res.y])
 		assert(diamond_bottom < player_top, "Trick bottom %f overlaps player profile %f at %dx%d" % [diamond_bottom, player_top, res.x, res.y])
 

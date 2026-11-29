@@ -22,6 +22,7 @@ func _ready() -> void:
 	_test_enlarged_cards_and_trick_corner_overlap()
 	_test_pass_22_17_audio_pipeline()
 	_test_ui_polish_and_shuffle_overlay()
+	_test_pass_22_25_readability()
 	print("==================================================")
 	print("QA TEST RESULTS: %d PASSED | %d FAILED" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -336,3 +337,46 @@ func _test_ui_polish_and_shuffle_overlay() -> void:
 	var splash_stretch: int = int(ProjectSettings.get_setting("application/boot_splash/stretch_mode", -1))
 	var splash_tex: Texture2D = load(splash_path) as Texture2D if not splash_path.is_empty() else null
 	_assert_true(splash_path == "res://assets/boot_splash_logo.png" and splash_show and splash_stretch == 0 and splash_tex != null, "I-04: Boot splash configured with centered 29 Cards logo texture")
+
+func _test_pass_22_25_readability() -> void:
+	var table_scene: PackedScene = load("res://src/ui/main_table_screen.tscn") as PackedScene
+	var screen: MainTableScreen = table_scene.instantiate() as MainTableScreen
+	add_child(screen)
+
+	var opp_avatar_panel: PanelContainer = (screen._seat_avatar_icons[1] as Control).get_parent() as PanelContainer
+	var blue_avatar_panel: PanelContainer = (screen._seat_avatar_icons[0] as Control).get_parent() as PanelContainer
+	_assert_true(opp_avatar_panel.custom_minimum_size.x >= 100.0 and blue_avatar_panel.custom_minimum_size.x >= 120.0, "J-01: Opponent (>=100px) and Blue team (>=120px) avatars enlarged")
+
+	_assert_true(screen._hint_popup.anchor_top < 0.5 and screen._hint_popup.offset_bottom <= 220.0, "J-02: Hint popup relocated to upper table area clear of hand fan")
+
+	var hint_heading: Label = screen._hint_label.get_parent().get_child(0).get_child(0) as Label
+	var heading_sz: int = hint_heading.get_theme_font_size("font_size")
+	var msg_sz: int = screen._hint_label.get_theme_font_size("font_size")
+	_assert_true(heading_sz >= 20 and msg_sz >= 18, "J-03: Hint heading (%dpx) and message (%dpx) typography enlarged" % [heading_sz, msg_sz])
+
+	var shuffle_w: float = screen._shuffle_indicator.offset_right - screen._shuffle_indicator.offset_left
+	_assert_true(shuffle_w >= 450.0 and screen._shuffle_label.get_theme_font_size("font_size") >= 26, "J-04: Shuffle indicator enlarged (width=%.0fpx)" % shuffle_w)
+
+	var bid_box: PanelContainer = screen._center_bid_box
+	_assert_true(bid_box.offset_left == -320.0 and bid_box.offset_right == 320.0 and bid_box.offset_top == -120.0 and bid_box.offset_bottom == 120.0, "J-05: Bidding box geometry strictly preserved at 640x240")
+
+	var hold_view := {
+		"state_revision": 1,
+		"session_id": "qa_hold",
+		"hand_number": 1,
+		"viewer_seat": 0,
+		"dealer_seat": 0,
+		"current_turn_seat": 0,
+		"phase": GameState.Phase.DOUBLE_DECISION,
+		"hand_counts": [4, 4, 4, 4],
+		"my_hand": [],
+		"current_trick": [],
+		"completed_tricks": [],
+		"completed_tricks_count": 0
+	}
+	screen._rebuild_phase_controls(hold_view, GameState.Phase.DOUBLE_DECISION, true)
+	var hold_w: float = screen._action_panel.offset_right - screen._action_panel.offset_left
+	var hold_h: float = screen._action_panel.offset_bottom - screen._action_panel.offset_top
+	_assert_true(hold_w >= 320.0 and hold_h >= 130.0, "J-06: HOLD/DOUBLE action panel enlarged (%.0fx%.0f)" % [hold_w, hold_h])
+
+	screen.queue_free()
