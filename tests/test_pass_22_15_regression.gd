@@ -83,19 +83,19 @@ func _init() -> void:
 		failed += 1
 		printerr("[FAIL] Human should be able to call TRAM when all cards are top trumps")
 
-	# 2. Verify AIController._decide_trick_action never returns TRAM
+	# 2. Verify AIController._decide_trick_action returns TRAM when tram_available is true (restored in Pass 22.16)
 	var view := {
 		"tram_available": true,
 		"current_trick": [],
 		"my_hand": [state.hands[1][0]]
 	}
 	var ai_action := AIController._decide_trick_action(view, [state.hands[1][0]], AIController.Difficulty.STANDARD)
-	if str(ai_action.get("type", "")) == "PLAY_CARD":
+	if str(ai_action.get("type", "")) == "TRAM":
 		passed += 1
-		print("[PASS] AIController trick action ignores tram_available and plays card legally")
+		print("[PASS] AIController trick action returns TRAM when tram_available is true (Pass 22.16+)")
 	else:
 		failed += 1
-		printerr("[FAIL] AIController returned action: %s instead of PLAY_CARD" % str(ai_action))
+		printerr("[FAIL] AIController returned action: %s instead of TRAM" % str(ai_action))
 
 	# 3. Verify match target evaluation for both teams
 	var scoring_state := GameState.new()

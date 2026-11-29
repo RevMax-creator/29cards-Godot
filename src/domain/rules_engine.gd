@@ -327,7 +327,12 @@ static func _handle_double_call(state: GameState, seat: int, call_double: bool) 
 	if call_double:
 		state.stake_multiplier = GameState.StakeMultiplier.DOUBLED
 		state.phase = GameState.Phase.REDOUBLE_DECISION
-		state.current_turn_seat = state.high_bidder_seat
+		var redouble_seat: int = state.high_bidder_seat
+		if state.seat_is_ai[redouble_seat]:
+			var partner_seat: int = GameState.get_partner(redouble_seat)
+			if not state.seat_is_ai[partner_seat]:
+				redouble_seat = partner_seat
+		state.current_turn_seat = redouble_seat
 		return {"ok": true, "event": "contract_doubled", "by_seat": seat}
 
 	var second_def: int = _second_defender_after_bidder(state.high_bidder_seat)

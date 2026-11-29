@@ -207,3 +207,15 @@ func _test_tram_in_mixed_mode() -> void:
 	var can_h0 := RulesEngine.can_call_tram(gs, 0)
 	var can_ai1 := RulesEngine.can_call_tram(gs, 1)
 	_assert(not can_h0 and not can_ai1, "MM-33: TRAM is unavailable during bidding in mixed human/AI mode")
+
+	# MM-34: REDOUBLE_DECISION routes turn to human partner when AI teammate won the bid
+	var redouble_gs := GameState.new()
+	RulesEngine.start_new_hand(redouble_gs, 0, 12345)
+	RulesEngine.complete_deal_animation(redouble_gs)
+	redouble_gs.seat_is_ai = [false, false, true, true] # Mode B: Seat 0 (Human) + Seat 2 (AI) on Team 0
+	redouble_gs.phase = GameState.Phase.DOUBLE_DECISION
+	redouble_gs.high_bidder_seat = 2 # AI teammate won bid
+	redouble_gs.current_turn_seat = 3
+	var dbl_res := RulesEngine.apply_action(redouble_gs, 3, {"type": "CALL_DOUBLE", "double": true})
+	_assert(bool(dbl_res.get("ok", false)) and redouble_gs.phase == GameState.Phase.REDOUBLE_DECISION and redouble_gs.current_turn_seat == 0,
+		"MM-34: REDOUBLE_DECISION routes turn to human partner (Seat 0) when AI teammate (Seat 2) won bid")

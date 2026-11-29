@@ -110,6 +110,9 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	MultiplayerManager.set_trick_collection_busy(false)
 	AudioManager.stop_gameplay_music()
+	for tw in [_active_turn_ring_tween, _hint_popup_tween, _shuffle_indicator_tween, _trump_reveal_toast_tween]:
+		if tw != null and tw.is_valid():
+			tw.kill()
 
 func _build_table_ui() -> void:
 	# Corner-overlapping diamond trick layout for 20% larger played cards:

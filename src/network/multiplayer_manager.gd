@@ -818,6 +818,11 @@ func _process_authoritative_action_envelope(envelope: Dictionary) -> void:
 		return
 
 	_processed_action_tokens[token] = authoritative_state.state_revision
+	if _processed_action_tokens.size() > 512:
+		var cutoff: int = authoritative_state.state_revision - 256
+		for k in _processed_action_tokens.keys():
+			if int(_processed_action_tokens[k]) < cutoff:
+				_processed_action_tokens.erase(k)
 	_broadcast_state_from_host()
 
 func _broadcast_state_from_host() -> void:
