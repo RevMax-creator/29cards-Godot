@@ -79,7 +79,18 @@ var _deal_back_texture: Texture2D
 var _table_overlay: Control
 
 var _trick_card_size: Vector2 = Vector2(130, 182)
+const OPPONENT_FAN_INWARD_OFFSET := 118.0
+
 var _bold_font_cache: FontVariation
+var _seat_turn_rings: Dictionary = {}
+var _active_turn_ring_tween: Tween
+var _active_turn_ring_seat: int = -1
+var _trick_counter_panel: PanelContainer
+var _trick_counter_label: Label
+var _hint_progress_bar: ColorRect
+var _trump_reveal_toast: PanelContainer
+var _trump_reveal_toast_glyph: Label
+var _trump_reveal_toast_tween: Tween
 
 func _get_bold_font() -> FontVariation:
 	if _bold_font_cache == null:
@@ -168,6 +179,23 @@ func _build_table_ui() -> void:
 	_header_label.add_theme_color_override("font_color", Color("#cfdce8"))
 	header_hbox.add_child(_header_label)
 
+	_trick_counter_panel = PanelContainer.new()
+	_trick_counter_panel.name = "TrickCounterPill"
+	_trick_counter_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var trick_pill_style := _create_box_style(Color(0.06, 0.14, 0.20, 0.92), Color("#226F82"), 13, 1)
+	trick_pill_style.content_margin_left = 14
+	trick_pill_style.content_margin_right = 14
+	trick_pill_style.content_margin_top = 4
+	trick_pill_style.content_margin_bottom = 4
+	_trick_counter_panel.add_theme_stylebox_override("panel", trick_pill_style)
+	_trick_counter_label = Label.new()
+	_trick_counter_label.text = "TRICK 1 / 8"
+	_trick_counter_label.add_theme_font_override("font", _get_bold_font())
+	_trick_counter_label.add_theme_font_size_override("font_size", 18)
+	_trick_counter_label.add_theme_color_override("font_color", Color("#5CEEFF"))
+	_trick_counter_panel.add_child(_trick_counter_label)
+	header_hbox.add_child(_trick_counter_panel)
+
 	var header_spacer := Control.new()
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_hbox.add_child(header_spacer)
@@ -191,6 +219,44 @@ func _build_table_ui() -> void:
 	_table_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_table_overlay.clip_contents = true
 	arena.add_child(_table_overlay)
+
+	# Subtle table felt corner suit watermarks and edge vignette.
+	var vignette := TextureRect.new()
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vignette.z_index = 0
+	var vig_grad := Gradient.new()
+	vig_grad.colors = PackedColorArray([Color(0.0, 0.0, 0.0, 0.0), Color(0.01, 0.04, 0.03, 0.48)])
+	vig_grad.offsets = PackedFloat32Array([0.42, 1.0])
+	var vig_tex := GradientTexture2D.new()
+	vig_tex.gradient = vig_grad
+	vig_tex.fill = GradientTexture2D.FILL_RADIAL
+	vig_tex.fill_from = Vector2(0.5, 0.46)
+	vig_tex.fill_to = Vector2(0.5, 1.0)
+	vignette.texture = vig_tex
+	_table_overlay.add_child(vignette)
+
+	for wm in [
+		{"sym": "♠", "col": Color(0.85, 0.96, 0.92, 0.065), "ax": 0.0, "ay": 0.0, "ox": 34.0, "oy": 24.0},
+		{"sym": "♥", "col": Color(0.95, 0.30, 0.40, 0.075), "ax": 1.0, "ay": 0.0, "ox": -132.0, "oy": 24.0},
+		{"sym": "♣", "col": Color(0.85, 0.96, 0.92, 0.065), "ax": 0.0, "ay": 1.0, "ox": 34.0, "oy": -156.0},
+		{"sym": "♦", "col": Color(0.95, 0.30, 0.40, 0.075), "ax": 1.0, "ay": 1.0, "ox": -132.0, "oy": -156.0},
+	]:
+		var wm_lbl := Label.new()
+		wm_lbl.text = str(wm["sym"])
+		wm_lbl.anchor_left = float(wm["ax"])
+		wm_lbl.anchor_right = float(wm["ax"])
+		wm_lbl.anchor_top = float(wm["ay"])
+		wm_lbl.anchor_bottom = float(wm["ay"])
+		wm_lbl.offset_left = float(wm["ox"])
+		wm_lbl.offset_top = float(wm["oy"])
+		wm_lbl.add_theme_font_size_override("font_size", 124)
+		wm_lbl.add_theme_color_override("font_color", wm["col"])
+		wm_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		wm_lbl.z_index = 0
+		_table_overlay.add_child(wm_lbl)
 
 	# --- 3A. Grid Game Stat Box (Top Right) ---
 	var stat_float := PanelContainer.new()
@@ -288,22 +354,26 @@ func _build_table_ui() -> void:
 	_hint_popup.anchor_top = 0.0
 	_hint_popup.anchor_bottom = 0.0
 	_hint_popup.offset_left = 20
-	_hint_popup.offset_right = 760
+	_hint_popup.offset_right = 766
 	_hint_popup.offset_top = 14
-	_hint_popup.offset_bottom = 178
+	_hint_popup.offset_bottom = 206
 	_hint_popup.visible = false
 	_hint_popup.modulate = Color.WHITE
-	_hint_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_popup.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hint_popup.z_index = 82
-	var hint_bubble_style := _create_box_style(Color(0.04, 0.10, 0.16, 0.95), Color("#29E7F5"), 24, 2)
-	hint_bubble_style.shadow_color = Color(0.0, 0.86, 1.0, 0.42)
+	var hint_bubble_style := _create_box_style(Color(0.05, 0.14, 0.21, 0.78), Color(0.22, 0.91, 0.96, 0.85), 24, 2)
+	hint_bubble_style.shadow_color = Color(0.0, 0.86, 1.0, 0.36)
 	hint_bubble_style.shadow_size = 18
 	hint_bubble_style.shadow_offset = Vector2(0, 4)
 	hint_bubble_style.content_margin_left = 20
 	hint_bubble_style.content_margin_right = 22
-	hint_bubble_style.content_margin_top = 16
-	hint_bubble_style.content_margin_bottom = 16
+	hint_bubble_style.content_margin_top = 14
+	hint_bubble_style.content_margin_bottom = 14
 	_hint_popup.add_theme_stylebox_override("panel", hint_bubble_style)
+	_hint_popup.gui_input.connect(func(event: InputEvent) -> void:
+		if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+			_clear_hint_presentation()
+	)
 	_table_overlay.add_child(_hint_popup)
 
 	var hint_shell := HBoxContainer.new()
@@ -347,28 +417,10 @@ func _build_table_ui() -> void:
 	var hint_heading := Label.new()
 	hint_heading.text = "TABLE COACH"
 	hint_heading.add_theme_font_override("font", _get_bold_font())
-	hint_heading.add_theme_font_size_override("font_size", 22)
+	hint_heading.add_theme_font_size_override("font_size", 28)
 	hint_heading.add_theme_color_override("font_color", Color("#39E8F5"))
 	hint_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_header_row.add_child(hint_heading)
-
-	var hint_tag_panel := PanelContainer.new()
-	hint_tag_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hint_tag_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var tag_style := _create_box_style(Color(0.18, 0.15, 0.05, 0.90), Color("#FFCA28"), 10, 1)
-	tag_style.content_margin_left = 10
-	tag_style.content_margin_right = 10
-	tag_style.content_margin_top = 2
-	tag_style.content_margin_bottom = 2
-	hint_tag_panel.add_theme_stylebox_override("panel", tag_style)
-	var hint_tag := Label.new()
-	hint_tag.text = "AI TIP"
-	hint_tag.add_theme_font_override("font", _get_bold_font())
-	hint_tag.add_theme_font_size_override("font_size", 13)
-	hint_tag.add_theme_color_override("font_color", Color("#FFCA28"))
-	hint_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_tag_panel.add_child(hint_tag)
-	hint_header_row.add_child(hint_tag_panel)
 
 	var hint_divider := ColorRect.new()
 	hint_divider.custom_minimum_size = Vector2(0, 1)
@@ -378,14 +430,63 @@ func _build_table_ui() -> void:
 
 	_hint_label = Label.new()
 	_hint_label.name = "HintMessage"
-	_hint_label.add_theme_font_size_override("font_size", 19)
+	_hint_label.add_theme_font_size_override("font_size", 26)
 	_hint_label.add_theme_color_override("font_color", Color("#F3FBFF"))
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint_label.custom_minimum_size = Vector2(610, 56)
+	_hint_label.custom_minimum_size = Vector2(616, 72)
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_content.add_child(_hint_label)
+
+	var hint_progress_track := Control.new()
+	hint_progress_track.custom_minimum_size = Vector2(0, 4)
+	hint_progress_track.clip_contents = true
+	hint_progress_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_content.add_child(hint_progress_track)
+
+	var hint_track_bg := ColorRect.new()
+	hint_track_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hint_track_bg.color = Color(0.22, 0.91, 0.96, 0.18)
+	hint_track_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_progress_track.add_child(hint_track_bg)
+
+	_hint_progress_bar = ColorRect.new()
+	_hint_progress_bar.anchor_left = 0.0
+	_hint_progress_bar.anchor_right = 1.0
+	_hint_progress_bar.anchor_top = 0.0
+	_hint_progress_bar.anchor_bottom = 1.0
+	_hint_progress_bar.color = Color("#39E8F5")
+	_hint_progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_progress_track.add_child(_hint_progress_bar)
+
+	# Suit-only Trump Reveal Toast centered in the trick diamond, ghosting away into nothingness.
+	_trump_reveal_toast = PanelContainer.new()
+	_trump_reveal_toast.name = "TrumpRevealToast"
+	_trump_reveal_toast.anchor_left = 0.5
+	_trump_reveal_toast.anchor_right = 0.5
+	_trump_reveal_toast.anchor_top = 0.42
+	_trump_reveal_toast.anchor_bottom = 0.42
+	_trump_reveal_toast.offset_left = -64
+	_trump_reveal_toast.offset_right = 64
+	_trump_reveal_toast.offset_top = -64
+	_trump_reveal_toast.offset_bottom = 64
+	_trump_reveal_toast.pivot_offset = Vector2(64, 64)
+	_trump_reveal_toast.z_index = 96
+	_trump_reveal_toast.visible = false
+	_trump_reveal_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trump_reveal_toast.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_trump_reveal_toast_glyph = Label.new()
+	_trump_reveal_toast_glyph.text = "♠"
+	_trump_reveal_toast_glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_trump_reveal_toast_glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_trump_reveal_toast_glyph.add_theme_font_size_override("font_size", 96)
+	_trump_reveal_toast_glyph.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.55))
+	_trump_reveal_toast_glyph.add_theme_constant_override("shadow_offset_x", 0)
+	_trump_reveal_toast_glyph.add_theme_constant_override("shadow_offset_y", 4)
+	_trump_reveal_toast_glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trump_reveal_toast.add_child(_trump_reveal_toast_glyph)
+	_table_overlay.add_child(_trump_reveal_toast)
 
 	# --- 3E. Center Trick Arena ---
 	_trick_arena = Control.new()
@@ -636,7 +737,7 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 		wrapper.offset_top = -78
 		wrapper.offset_bottom = 82
 	parent.add_child(wrapper)
-	wrapper.z_index = 8 # Profile/avatar overlays must sit above the card-back fan.
+	wrapper.z_index = 20 # Profile/avatar overlays must sit strictly above all 8 cards in the fan.
 	_seat_panels[seat_idx] = wrapper
 	_create_dealer_badge(seat_idx, anchor)
 	_create_player_trump_marker(seat_idx, anchor)
@@ -676,6 +777,22 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	opponent_avatar_style.shadow_size = 12
 	opponent_avatar_style.shadow_offset = Vector2.ZERO
 	avatar.add_theme_stylebox_override("panel", opponent_avatar_style)
+
+	var opp_turn_ring := Panel.new()
+	opp_turn_ring.name = "TurnPulseRing_%d" % seat_idx
+	opp_turn_ring.position = Vector2(-7, -7)
+	opp_turn_ring.size = Vector2(124, 124)
+	opp_turn_ring.pivot_offset = Vector2(62, 62)
+	opp_turn_ring.show_behind_parent = true
+	opp_turn_ring.visible = false
+	opp_turn_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var opp_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 62, 4)
+	opp_ring_style.shadow_color = Color(1.0, 0.80, 0.22, 0.72)
+	opp_ring_style.shadow_size = 14
+	opp_ring_style.shadow_offset = Vector2.ZERO
+	opp_turn_ring.add_theme_stylebox_override("panel", opp_ring_style)
+	avatar.add_child(opp_turn_ring)
+	_seat_turn_rings[seat_idx] = opp_turn_ring
 
 	var av_icon := TextureRect.new()
 	av_icon.name = "AvatarTexture_%d" % seat_idx
@@ -813,6 +930,22 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 	avatar_frame.add_theme_stylebox_override("panel", avatar_style)
 	parent.add_child(avatar_frame)
 	avatar_frame.z_index = 5
+
+	var blue_turn_ring := Panel.new()
+	blue_turn_ring.name = "TurnPulseRing_%d" % seat_idx
+	blue_turn_ring.position = Vector2(137, -1)
+	blue_turn_ring.size = Vector2(138, 138)
+	blue_turn_ring.pivot_offset = Vector2(69, 69)
+	blue_turn_ring.z_index = 4
+	blue_turn_ring.visible = false
+	blue_turn_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var blue_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 69, 4)
+	blue_ring_style.shadow_color = Color(1.0, 0.80, 0.22, 0.75)
+	blue_ring_style.shadow_size = 16
+	blue_ring_style.shadow_offset = Vector2.ZERO
+	blue_turn_ring.add_theme_stylebox_override("panel", blue_ring_style)
+	parent.add_child(blue_turn_ring)
+	_seat_turn_rings[seat_idx] = blue_turn_ring
 
 	var avatar_icon := TextureRect.new()
 	avatar_icon.name = "AvatarTexture_%d" % seat_idx
@@ -1026,15 +1159,15 @@ func _create_opponent_card_host(relative_seat: int, seat_anchor: Vector2) -> voi
 			fan.offset_top = -36.0
 			fan.offset_bottom = 156.0
 			fan.rotation = PI
-		1: # Left opponent: vertical fan to the right of the avatar, inward.
-			fan.offset_left = 20.0
-			fan.offset_right = 420.0
+		1: # Left opponent: vertical fan shifted inward behind the avatar (tweak OPPONENT_FAN_INWARD_OFFSET).
+			fan.offset_left = OPPONENT_FAN_INWARD_OFFSET
+			fan.offset_right = 400.0 + OPPONENT_FAN_INWARD_OFFSET
 			fan.offset_top = -96.0
 			fan.offset_bottom = 96.0
 			fan.rotation = PI * 0.5
-		3: # Right opponent: mirrored vertical fan to the left of the avatar.
-			fan.offset_left = -420.0
-			fan.offset_right = -20.0
+		3: # Right opponent: mirrored vertical fan shifted inward behind the avatar (tweak OPPONENT_FAN_INWARD_OFFSET).
+			fan.offset_left = -400.0 - OPPONENT_FAN_INWARD_OFFSET
+			fan.offset_right = -OPPONENT_FAN_INWARD_OFFSET
 			fan.offset_top = -96.0
 			fan.offset_bottom = 96.0
 			fan.rotation = -PI * 0.5
@@ -1478,6 +1611,19 @@ func _on_player_view_updated(view: Dictionary) -> void:
 
 	var current_hand_number: int = int(view.get("hand_number", 1))
 	_header_label.text = "ROUND %d" % current_hand_number
+	if is_instance_valid(_trick_counter_label):
+		var completed_tricks_n: int = int(view.get("completed_tricks_count", view.get("completed_tricks", []).size()))
+		if phase in [GameState.Phase.TRICK_PLAY, GameState.Phase.PAIR_DECISION]:
+			_trick_counter_label.text = "TRICK %d / 8" % clampi(completed_tricks_n + 1, 1, 8)
+		elif phase in [GameState.Phase.HAND_SCORING, GameState.Phase.MATCH_OVER]:
+			_trick_counter_label.text = "TRICK %d / 8" % clampi(completed_tricks_n, 0, 8)
+		else:
+			_trick_counter_label.text = "TRICK 0 / 8"
+
+	var prev_revealed: bool = bool(previous_view.get("trump_revealed", false))
+	var curr_revealed: bool = bool(view.get("trump_revealed", false))
+	if not prev_revealed and curr_revealed and not previous_view.is_empty():
+		_show_trump_reveal_toast(int(view.get("visible_trump_suit", -1)))
 
 	# The top-right board remains a partnership match scoreboard. Its two
 	# score cells are always local team (blue) and opposing team (coral).
@@ -1539,6 +1685,8 @@ func _on_player_view_updated(view: Dictionary) -> void:
 		update_seat_status(relative_seat, status_text)
 		
 	var is_my_turn: bool = my_seat == turn_seat
+	var active_relative_turn: int = _relative_seat_for_absolute(turn_seat, my_seat) if (turn_seat >= 0 and phase not in [GameState.Phase.HAND_SCORING, GameState.Phase.MATCH_OVER]) else -1
+	_update_turn_rings(active_relative_turn)
 	var deal_locked: bool = bool(view.get("deal_animation_pending", false)) or _deal_animation_running
 	set_table_phase(phase == GameState.Phase.BIDDING, is_my_turn and not deal_locked)
 	_status_banner.text = "DEALING" if deal_locked else ("YOUR TURN" if is_my_turn else "")
@@ -1684,14 +1832,18 @@ func _update_trick_visuals(view: Dictionary, viewer_seat: int) -> void:
 		return
 
 	if not _trick_collection_in_progress and _trick_collection_queue.is_empty():
-		_render_trick_entries(view.get("current_trick", []), viewer_seat)
+		_render_trick_entries(view.get("current_trick", []), viewer_seat, true)
 
 func _clear_trick_slots() -> void:
 	for slot in _trick_slots.values():
 		for child in slot.get_children():
 			child.queue_free()
 
-func _render_trick_entries(entries: Array, viewer_seat: int) -> Array[Control]:
+func _render_trick_entries(entries: Array, viewer_seat: int, animate_new: bool = false) -> Array[Control]:
+	var had_card: Dictionary = {}
+	for rel in _trick_slots.keys():
+		var s: Control = _trick_slots[rel] as Control
+		had_card[int(rel)] = is_instance_valid(s) and s.get_child_count() > 0
 	_clear_trick_slots()
 	var rendered: Array[Control] = []
 	for entry in entries:
@@ -1699,12 +1851,29 @@ func _render_trick_entries(entries: Array, viewer_seat: int) -> Array[Control]:
 		var relative_seat: int = _relative_seat_for_absolute(absolute_seat, viewer_seat)
 		if not _trick_slots.has(relative_seat):
 			continue
+		var slot: Control = _trick_slots[relative_seat] as Control
 		var card := CardView.new()
 		card.setup_card(int(entry.get("card", -1)), false, false)
 		card.custom_minimum_size = _trick_card_size
 		card.size = _trick_card_size
-		_trick_slots[relative_seat].add_child(card)
+		slot.add_child(card)
 		rendered.append(card)
+		if animate_new and not bool(had_card.get(relative_seat, false)) and is_inside_tree():
+			var origin_panel: Control = _seat_panels.get(relative_seat) as Control
+			if is_instance_valid(origin_panel):
+				var origin_center: Vector2 = origin_panel.get_global_rect().get_center()
+				var slot_center: Vector2 = slot.get_global_rect().get_center()
+				var start_offset: Vector2 = origin_center - slot_center
+				card.pivot_offset = _trick_card_size * 0.5
+				card.position = start_offset
+				card.scale = Vector2(0.76, 0.76)
+				card.rotation_degrees = -12.0 if relative_seat in [0, 1] else 12.0
+				var arc_tween: Tween = create_tween()
+				arc_tween.set_trans(Tween.TRANS_CUBIC)
+				arc_tween.set_ease(Tween.EASE_OUT)
+				arc_tween.tween_property(card, "position", Vector2.ZERO, 0.22)
+				arc_tween.parallel().tween_property(card, "scale", Vector2.ONE, 0.22)
+				arc_tween.parallel().tween_property(card, "rotation_degrees", 0.0, 0.22)
 	return rendered
 
 func _process_trick_collection_queue(viewer_seat: int) -> void:
@@ -1920,18 +2089,65 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				return
 
 			title.text = "HAND COMPLETE"
+			_action_panel.offset_left = -215
+			_action_panel.offset_right = 215
+			_action_panel.offset_top = -126
+			_action_panel.offset_bottom = 126
+
 			var summary: Dictionary = view.get("last_hand_summary", {})
 			var delta: int = int(summary.get("game_point_delta", 0))
+			var succeeded: bool = bool(summary.get("contract_succeeded", false))
+			var orig_bid: int = int(summary.get("original_bid", view.get("current_bid", 0)))
+			var target_pts: int = int(summary.get("final_target", orig_bid))
+			var won_pts: int = int(summary.get("bidder_points", 0))
+			var mult: int = int(summary.get("stake_multiplier", 1))
+
 			var result_label := Label.new()
-			result_label.text = "CONTRACT %s  %s%d" % [
-				"MADE" if bool(summary.get("contract_succeeded", false)) else "MISSED",
-				"+" if delta >= 0 else "",
-				delta
-			]
+			result_label.text = "CONTRACT %s" % ("MADE" if succeeded else "MISSED")
 			result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			result_label.add_theme_font_override("font", _get_bold_font())
 			result_label.add_theme_font_size_override("font_size", 22)
-			result_label.add_theme_color_override("font_color", Color("#EAF5F7"))
+			result_label.add_theme_color_override("font_color", Color("#64E89B") if succeeded else Color("#FF8A80"))
 			_action_content.add_child(result_label)
+
+			var breakdown_box := PanelContainer.new()
+			var bd_style := _create_box_style(Color(0.05, 0.11, 0.17, 0.85), Color("#1E4C62"), 10, 1)
+			bd_style.content_margin_left = 14
+			bd_style.content_margin_right = 14
+			bd_style.content_margin_top = 8
+			bd_style.content_margin_bottom = 8
+			breakdown_box.add_theme_stylebox_override("panel", bd_style)
+			var bd_grid := GridContainer.new()
+			bd_grid.columns = 2
+			bd_grid.add_theme_constant_override("h_separation", 24)
+			bd_grid.add_theme_constant_override("v_separation", 4)
+			breakdown_box.add_child(bd_grid)
+
+			var bid_text := "%d%s" % [orig_bid, ("  ·  %d×" % mult) if mult > 1 else ""]
+			var won_text := "%d / %d PTS" % [won_pts, target_pts]
+			var stake_text := "%s%d GAME PTS" % ["+" if delta >= 0 else "", delta]
+			for row_data in [
+				["BID", bid_text, Color("#EAF5F7")],
+				["WON", won_text, Color("#EAF5F7")],
+				["STAKE", stake_text, Color("#64E89B") if delta >= 0 else Color("#FF8A80")]
+			]:
+				var k_lbl := Label.new()
+				k_lbl.text = str(row_data[0])
+				k_lbl.add_theme_font_override("font", _get_bold_font())
+				k_lbl.add_theme_font_size_override("font_size", 17)
+				k_lbl.add_theme_color_override("font_color", Color("#8EB8D0"))
+				bd_grid.add_child(k_lbl)
+
+				var v_lbl := Label.new()
+				v_lbl.text = str(row_data[1])
+				v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				v_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				v_lbl.add_theme_font_override("font", _get_bold_font())
+				v_lbl.add_theme_font_size_override("font_size", 18)
+				v_lbl.add_theme_color_override("font_color", row_data[2])
+				bd_grid.add_child(v_lbl)
+
+			_action_content.add_child(breakdown_box)
 
 			var next_button := _make_action_button("NEXT HAND", func() -> void:
 				if not MultiplayerManager.is_authoritative_host:
@@ -2277,8 +2493,13 @@ func _show_hint_popup(message: String) -> void:
 
 	_hint_popup_generation += 1
 	var generation: int = _hint_popup_generation
+	if is_instance_valid(_hint_progress_bar):
+		_hint_progress_bar.anchor_right = 1.0
 	_hint_popup_tween = create_tween()
-	_hint_popup_tween.tween_interval(7.0)
+	if is_instance_valid(_hint_progress_bar):
+		_hint_popup_tween.tween_property(_hint_progress_bar, "anchor_right", 0.0, 7.0)
+	else:
+		_hint_popup_tween.tween_interval(7.0)
 	_hint_popup_tween.tween_property(_hint_popup, "modulate:a", 0.0, 0.35)
 	for dot in _hint_thought_dots:
 		_hint_popup_tween.parallel().tween_property(dot, "modulate:a", 0.0, 0.35)
@@ -2290,6 +2511,59 @@ func _show_hint_popup(message: String) -> void:
 			dot.visible = false
 		_hint_recommended_card_id = -1
 		_clear_hint_card_glow()
+	)
+
+
+func _update_turn_rings(active_relative_seat: int) -> void:
+	if _active_turn_ring_seat == active_relative_seat and _active_turn_ring_tween != null and _active_turn_ring_tween.is_valid():
+		return
+	_active_turn_ring_seat = active_relative_seat
+	if _active_turn_ring_tween != null and _active_turn_ring_tween.is_valid():
+		_active_turn_ring_tween.kill()
+		_active_turn_ring_tween = null
+	for seat_key in _seat_turn_rings.keys():
+		var ring: Control = _seat_turn_rings[seat_key] as Control
+		if not is_instance_valid(ring):
+			continue
+		var is_active: bool = int(seat_key) == active_relative_seat
+		ring.visible = is_active
+		ring.scale = Vector2.ONE
+		ring.modulate.a = 1.0
+	if active_relative_seat >= 0 and _seat_turn_rings.has(active_relative_seat):
+		var active_ring: Control = _seat_turn_rings[active_relative_seat] as Control
+		if is_instance_valid(active_ring):
+			_active_turn_ring_tween = create_tween()
+			_active_turn_ring_tween.set_loops()
+			_active_turn_ring_tween.tween_property(active_ring, "scale", Vector2(1.08, 1.08), 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_active_turn_ring_tween.parallel().tween_property(active_ring, "modulate:a", 0.45, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_active_turn_ring_tween.tween_property(active_ring, "scale", Vector2.ONE, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			_active_turn_ring_tween.parallel().tween_property(active_ring, "modulate:a", 1.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _show_trump_reveal_toast(suit_id: int) -> void:
+	if not is_instance_valid(_trump_reveal_toast) or not is_instance_valid(_trump_reveal_toast_glyph):
+		return
+	if suit_id < 0 or not CardDefs.SUIT_SYMBOLS.has(suit_id):
+		return
+	if _trump_reveal_toast_tween != null and _trump_reveal_toast_tween.is_valid():
+		_trump_reveal_toast_tween.kill()
+	_trump_reveal_toast_glyph.text = str(CardDefs.SUIT_SYMBOLS[suit_id])
+	_trump_reveal_toast_glyph.add_theme_color_override(
+		"font_color",
+		Color("#FF5252") if suit_id in [CardDefs.Suit.HEARTS, CardDefs.Suit.DIAMONDS] else Color("#E8F8FF")
+	)
+	_trump_reveal_toast.visible = true
+	_trump_reveal_toast.scale = Vector2(0.7, 0.7)
+	_trump_reveal_toast.modulate = Color(1, 1, 1, 0)
+	_trump_reveal_toast_tween = create_tween()
+	_trump_reveal_toast_tween.tween_property(_trump_reveal_toast, "scale", Vector2(1.15, 1.15), 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_trump_reveal_toast_tween.parallel().tween_property(_trump_reveal_toast, "modulate:a", 1.0, 0.20)
+	_trump_reveal_toast_tween.tween_interval(0.35)
+	_trump_reveal_toast_tween.tween_property(_trump_reveal_toast, "scale", Vector2(1.48, 1.48), 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_trump_reveal_toast_tween.parallel().tween_property(_trump_reveal_toast, "modulate:a", 0.0, 0.85).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_trump_reveal_toast_tween.tween_callback(func() -> void:
+		if is_instance_valid(_trump_reveal_toast):
+			_trump_reveal_toast.visible = false
 	)
 
 
