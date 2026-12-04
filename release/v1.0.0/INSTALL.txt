@@ -1,0 +1,17 @@
+29 Cards — Private Android Candidate Install
+
+APK: 29-Cards-v1.0.0-Android.apk
+Version: 1.0.0 (Android version code 1)
+Package ID: com.revmax.twentynine
+Minimum Android: 8.0 (API 26)
+Supported architectures: ARM64-v8a and x86_64
+
+Before installation, compare the APK SHA-256 with:
+  29-Cards-v1.0.0-Android.apk.sha256
+
+Expected APK SHA-256:
+  61EC3476610A119D11F62466882C6AD3930E89D84005EB30E708AAB9D2EB70D5
+
+Copy the APK to the Android device and open it. If prompted, allow installation from that file source. This build has not yet been installed or launched on a physical device.
+
+This is a private candidate, not a public release. The changed package ID means it installs as a separate app from the previous candidate. Do not publish or redistribute it publicly until project and bundled asset rights are cleared. Keep the release signing key and password secure for future updates.

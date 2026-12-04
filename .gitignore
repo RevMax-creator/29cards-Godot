@@ -1,13 +1,38 @@
 # Godot 4+ 
 .godot/
 
-# Exported builds & sensitive export configs
+# Exported builds
 builds/
 export/
-export_presets.cfg
-
-# Android build artifacts
+.release-toolchain/
+release/private/
 android/build/
+android/.build_version
+
+# Android and Gradle intermediates
+.gradle/
+**/.gradle/
+**/build/
+android/plugins/
+src/network/android/*/build/
+local.properties
+
+# Signing material and local credentials
+*.keystore
+*.jks
+*.p12
+**/keystore.properties
+**/signing.properties
+.env
+.env.*
+!.env.example
+
+# Generated Android packages and local logs
+*.apk
+*.aab
+*.idsig
+*.dpapi
+*.log
 
 # C# / .NET build outputs & IDE files
 bin/
@@ -18,3 +43,5 @@ obj/
 # OS metadata
 Thumbs.db
 .DS_Store
+
+export_presets.cfg

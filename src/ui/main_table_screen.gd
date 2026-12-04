@@ -142,26 +142,29 @@ func _build_table_ui() -> void:
 
 	# 1. Top Header Bar
 	var header_panel := PanelContainer.new()
-	header_panel.custom_minimum_size = Vector2(0, 62)
+	header_panel.custom_minimum_size = Vector2(0, 78)
 	header_panel.add_theme_stylebox_override("panel", _create_box_style(Color("#101722"), Color("#194b56"), 12, 1))
 	root.add_child(header_panel)
 
 	var header_margin := MarginContainer.new()
 	header_margin.add_theme_constant_override("margin_left", 14)
 	header_margin.add_theme_constant_override("margin_right", 14)
+	header_margin.add_theme_constant_override("margin_top", 0)
+	header_margin.add_theme_constant_override("margin_bottom", 0)
 	header_panel.add_child(header_margin)
 
 	var header_hbox := HBoxContainer.new()
-	header_hbox.add_theme_constant_override("separation", 14)
+	header_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	header_hbox.add_theme_constant_override("separation", 16)
 	header_margin.add_child(header_hbox)
 
 	var back_btn := Button.new()
 	back_btn.text = "‹"
 	back_btn.flat = true
-	back_btn.custom_minimum_size = Vector2(44, 44)
+	back_btn.custom_minimum_size = Vector2(44, 48)
 	back_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back_btn.focus_mode = Control.FOCUS_NONE
-	back_btn.add_theme_font_size_override("font_size", 42)
+	back_btn.add_theme_font_size_override("font_size", 46)
 	back_btn.add_theme_color_override("font_color", ThemePalette.TEXT_PRIMARY)
 	back_btn.add_theme_color_override("font_hover_color", ThemePalette.ACCENT_CYAN)
 	back_btn.add_theme_color_override("font_pressed_color", ThemePalette.ACCENT_WARM_GOLD)
@@ -178,23 +181,26 @@ func _build_table_ui() -> void:
 	_header_label = Label.new()
 	_header_label.text = "ROUND 1"
 	_header_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_header_label.add_theme_font_size_override("font_size", 22)
+	_header_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_header_label.add_theme_font_override("font", _get_bold_font())
+	_header_label.add_theme_font_size_override("font_size", 32)
 	_header_label.add_theme_color_override("font_color", Color("#cfdce8"))
 	header_hbox.add_child(_header_label)
 
 	_trick_counter_panel = PanelContainer.new()
 	_trick_counter_panel.name = "TrickCounterPill"
 	_trick_counter_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var trick_pill_style := _create_box_style(Color(0.06, 0.14, 0.20, 0.92), Color("#226F82"), 13, 1)
-	trick_pill_style.content_margin_left = 14
-	trick_pill_style.content_margin_right = 14
+	var trick_pill_style := _create_box_style(Color(0.06, 0.14, 0.20, 0.92), Color("#226F82"), 16, 1)
+	trick_pill_style.content_margin_left = 16
+	trick_pill_style.content_margin_right = 16
 	trick_pill_style.content_margin_top = 4
 	trick_pill_style.content_margin_bottom = 4
 	_trick_counter_panel.add_theme_stylebox_override("panel", trick_pill_style)
 	_trick_counter_label = Label.new()
 	_trick_counter_label.text = "TRICK 1 / 8"
+	_trick_counter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_trick_counter_label.add_theme_font_override("font", _get_bold_font())
-	_trick_counter_label.add_theme_font_size_override("font_size", 18)
+	_trick_counter_label.add_theme_font_size_override("font_size", 24)
 	_trick_counter_label.add_theme_color_override("font_color", Color("#5CEEFF"))
 	_trick_counter_panel.add_child(_trick_counter_label)
 	header_hbox.add_child(_trick_counter_panel)
@@ -206,7 +212,9 @@ func _build_table_ui() -> void:
 	_status_banner = Label.new()
 	_status_banner.text = "YOUR TURN"
 	_status_banner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_status_banner.add_theme_font_size_override("font_size", 24)
+	_status_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status_banner.add_theme_font_override("font", _get_bold_font())
+	_status_banner.add_theme_font_size_override("font_size", 32)
 	_status_banner.add_theme_color_override("font_color", Color("#00e5ff"))
 	header_hbox.add_child(_status_banner)
 	
@@ -267,10 +275,10 @@ func _build_table_ui() -> void:
 	stat_float.anchor_right = 1.0
 	stat_float.anchor_top = 0.0
 	stat_float.anchor_bottom = 0.0
-	stat_float.offset_left = -270
+	stat_float.offset_left = -330
 	stat_float.offset_right = -14
 	stat_float.offset_top = 14
-	stat_float.offset_bottom = 152
+	stat_float.offset_bottom = 180
 	var stat_panel_style := StyleBoxFlat.new()
 	stat_panel_style.bg_color = Color(0.04, 0.08, 0.14, 0.72)
 	stat_panel_style.border_color = Color("#00D9E8")
@@ -335,8 +343,8 @@ func _build_table_ui() -> void:
 	_hint_box_btn.anchor_top = 1.0
 	_hint_box_btn.anchor_bottom = 1.0
 	_hint_box_btn.offset_left = 16
-	_hint_box_btn.offset_right = 64
-	_hint_box_btn.offset_top = -66
+	_hint_box_btn.offset_right = 76
+	_hint_box_btn.offset_top = -78
 	_hint_box_btn.offset_bottom = -18
 	_hint_box_btn.focus_mode = Control.FOCUS_NONE
 	if ResourceLoader.exists("res://src/ui/icons/lightbulb.svg"):
@@ -357,9 +365,9 @@ func _build_table_ui() -> void:
 	_hint_popup.anchor_top = 0.0
 	_hint_popup.anchor_bottom = 0.0
 	_hint_popup.offset_left = 20
-	_hint_popup.offset_right = 766
+	_hint_popup.offset_right = 716
 	_hint_popup.offset_top = 14
-	_hint_popup.offset_bottom = 206
+	_hint_popup.offset_bottom = 216
 	_hint_popup.visible = false
 	_hint_popup.modulate = Color.WHITE
 	_hint_popup.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -420,7 +428,7 @@ func _build_table_ui() -> void:
 	var hint_heading := Label.new()
 	hint_heading.text = "TABLE COACH"
 	hint_heading.add_theme_font_override("font", _get_bold_font())
-	hint_heading.add_theme_font_size_override("font_size", 28)
+	hint_heading.add_theme_font_size_override("font_size", 30)
 	hint_heading.add_theme_color_override("font_color", Color("#39E8F5"))
 	hint_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_header_row.add_child(hint_heading)
@@ -433,7 +441,7 @@ func _build_table_ui() -> void:
 
 	_hint_label = Label.new()
 	_hint_label.name = "HintMessage"
-	_hint_label.add_theme_font_size_override("font_size", 26)
+	_hint_label.add_theme_font_size_override("font_size", 28)
 	_hint_label.add_theme_color_override("font_color", Color("#F3FBFF"))
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -506,14 +514,13 @@ func _build_table_ui() -> void:
 
 	# --- 3G. Card Fan Arc (Bottom) ---
 	_card_fan_container = Control.new()
-	_card_fan_container.anchor_left = 0.05
-	_card_fan_container.anchor_right = 0.95
+	_card_fan_container.anchor_left = -0.04
+	_card_fan_container.anchor_right = 1.04
 	_card_fan_container.anchor_top = 1.0
 	_card_fan_container.anchor_bottom = 0.90
-	# Lift the hand clear of the bottom screen edge and reserve enough
-	# vertical space for 20% enlarged cards on portrait phones.
-	_card_fan_container.offset_top = -372
-	_card_fan_container.offset_bottom = -142
+	# Lift the hand clear of the bottom screen edge and spread 5% wider on both sides.
+	_card_fan_container.offset_top = -396
+	_card_fan_container.offset_bottom = -130
 	_table_overlay.add_child(_card_fan_container)
 
 	# --- 3F. Center Bid Box (Wide Horizontal Rectangular Panel) ---
@@ -565,7 +572,7 @@ func _build_table_ui() -> void:
 	_bid_title_label = Label.new()
 	_bid_title_label.text = "PLACE YOUR BID"
 	_bid_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_bid_title_label.add_theme_font_size_override("font_size", 22)
+	_bid_title_label.add_theme_font_size_override("font_size", 25)
 	_bid_title_label.add_theme_color_override("font_color", Color("#00D9E8"))
 	_bid_header_hbox.add_child(_bid_title_label)
 
@@ -576,7 +583,7 @@ func _build_table_ui() -> void:
 	_bid_current_label = Label.new()
 	_bid_current_label.text = "Current bid —"
 	_bid_current_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_bid_current_label.add_theme_font_size_override("font_size", 20)
+	_bid_current_label.add_theme_font_size_override("font_size", 22)
 	_bid_current_label.add_theme_color_override("font_color", Color("#93A8B8"))
 	_bid_header_hbox.add_child(_bid_current_label)
 
@@ -621,11 +628,11 @@ func _build_table_ui() -> void:
 	
 	_hand_fan = load("res://addons/card_fan/src/card_set.tscn").instantiate()
 	_hand_fan.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hand_fan.fan_card_width = 194.0
-	_hand_fan.fan_card_height = 300.0
-	_hand_fan.fan_radius = 580.0
-	_hand_fan.fan_max_angle = 38.0
-	_hand_fan.fan_max_angle_step = 5.8
+	_hand_fan.fan_card_width = 216.0
+	_hand_fan.fan_card_height = 324.0
+	_hand_fan.fan_radius = 820.0
+	_hand_fan.fan_max_angle = 62.0
+	_hand_fan.fan_max_angle_step = 8.6
 	_hand_fan.fan_center_y_ratio = 0.62
 	_hand_fan.tap_select_only = true
 	_hand_fan.interaction_enabled = true
@@ -731,14 +738,14 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	# of the rotated card fan instead of sitting outside it at the screen edge.
 	if seat_idx == 1: # Left opponent: toward the table centre (right).
 		wrapper.offset_left = 0
-		wrapper.offset_right = 194
-		wrapper.offset_top = -78
-		wrapper.offset_bottom = 82
+		wrapper.offset_right = 220
+		wrapper.offset_top = -84
+		wrapper.offset_bottom = 88
 	elif seat_idx == 3: # Right opponent: toward the table centre (left).
-		wrapper.offset_left = -194
+		wrapper.offset_left = -220
 		wrapper.offset_right = 0
-		wrapper.offset_top = -78
-		wrapper.offset_bottom = 82
+		wrapper.offset_top = -84
+		wrapper.offset_bottom = 88
 	parent.add_child(wrapper)
 	wrapper.z_index = 20 # Profile/avatar overlays must sit strictly above all 8 cards in the fan.
 	_seat_panels[seat_idx] = wrapper
@@ -754,10 +761,10 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	# new horizontal profile card. Opponent profile cards below remain in
 	# the original avatar / name pill / score pill arrangement.
 	if seat_idx in [0, 2]:
-		wrapper.offset_left = -206
-		wrapper.offset_right = 206
-		wrapper.offset_top = -68
-		wrapper.offset_bottom = 68
+		wrapper.offset_left = -232
+		wrapper.offset_right = 232
+		wrapper.offset_top = -74
+		wrapper.offset_bottom = 74
 		_create_blue_team_profile_card(wrapper, seat_idx, title, accent)
 		return
 
@@ -769,13 +776,13 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	wrapper.add_child(vbox)
 
 	var avatar := PanelContainer.new()
-	avatar.custom_minimum_size = Vector2(110, 110)
-	avatar.size = Vector2(110, 110)
-	avatar.pivot_offset = Vector2(55, 55)
+	avatar.custom_minimum_size = Vector2(122, 122)
+	avatar.size = Vector2(122, 122)
+	avatar.pivot_offset = Vector2(61, 61)
 	avatar.rotation_degrees = -7.0 if seat_idx == 1 else 7.0
 	avatar.z_index = 6
 	avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var opponent_avatar_style := _create_circle_style(Color("#1a2838"), accent, 55, 3)
+	var opponent_avatar_style := _create_circle_style(Color("#1a2838"), accent, 61, 3)
 	opponent_avatar_style.shadow_color = Color(accent.r, accent.g, accent.b, 0.58)
 	opponent_avatar_style.shadow_size = 12
 	opponent_avatar_style.shadow_offset = Vector2.ZERO
@@ -784,12 +791,12 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	var opp_turn_ring := Panel.new()
 	opp_turn_ring.name = "TurnPulseRing_%d" % seat_idx
 	opp_turn_ring.position = Vector2(-7, -7)
-	opp_turn_ring.size = Vector2(124, 124)
-	opp_turn_ring.pivot_offset = Vector2(62, 62)
+	opp_turn_ring.size = Vector2(136, 136)
+	opp_turn_ring.pivot_offset = Vector2(68, 68)
 	opp_turn_ring.show_behind_parent = true
 	opp_turn_ring.visible = false
 	opp_turn_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var opp_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 62, 4)
+	var opp_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 68, 4)
 	opp_ring_style.shadow_color = Color(1.0, 0.80, 0.22, 0.72)
 	opp_ring_style.shadow_size = 14
 	opp_ring_style.shadow_offset = Vector2.ZERO
@@ -801,8 +808,8 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	av_icon.name = "AvatarTexture_%d" % seat_idx
 	av_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	av_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	av_icon.custom_minimum_size = Vector2(94, 94)
-	av_icon.size = Vector2(94, 94)
+	av_icon.custom_minimum_size = Vector2(104, 104)
+	av_icon.size = Vector2(104, 104)
 	av_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var initial_profile: Dictionary = PlayerProfile.get_ai_profile(seat_idx)
 	av_icon.texture = PlayerProfile.get_avatar_texture(str(initial_profile.get("avatar_id", "byte")))
@@ -815,12 +822,12 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	vbox.add_child(info_vbox)
 
 	var name_panel := PanelContainer.new()
-	name_panel.custom_minimum_size = Vector2(188, 46)
+	name_panel.custom_minimum_size = Vector2(212, 52)
 	name_panel.add_theme_stylebox_override("panel", _create_box_style(Color(0.14, 0.04, 0.06, 0.92), accent, 8, 2))
 	var name_lbl := Label.new()
 	name_lbl.text = str(initial_profile.get("display_name", title))
 	name_lbl.add_theme_font_override("font", _get_bold_font())
-	name_lbl.add_theme_font_size_override("font_size", 26)
+	name_lbl.add_theme_font_size_override("font_size", 30)
 	name_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -831,7 +838,7 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	_seat_name_labels[seat_idx] = name_lbl
 
 	var status_panel := PanelContainer.new()
-	status_panel.custom_minimum_size = Vector2(140, 36)
+	status_panel.custom_minimum_size = Vector2(156, 42)
 	status_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var status_style := _create_box_style(Color(0.06, 0.09, 0.14, 0.94), accent, 7, 1)
 	status_style.corner_radius_top_left = 0
@@ -841,7 +848,7 @@ func _create_seat_Cluster(parent: Control, seat_idx: int, title: String, accent:
 	var status_lbl := Label.new()
 	status_lbl.text = "0"
 	status_lbl.add_theme_font_override("font", _get_bold_font())
-	status_lbl.add_theme_font_size_override("font_size", 23)
+	status_lbl.add_theme_font_size_override("font_size", 26)
 	status_lbl.add_theme_color_override("font_color", Color("#FF9E96"))
 	status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	status_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -889,7 +896,7 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 	name_label.clip_text = true
 	name_label.text = str(initial_profile.get("display_name", title))
 	name_label.add_theme_font_override("font", _get_bold_font())
-	name_label.add_theme_font_size_override("font_size", 26)
+	name_label.add_theme_font_size_override("font_size", 30)
 	name_label.add_theme_color_override("font_color", Color("#0D3454"))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(name_label)
@@ -911,7 +918,7 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 	score_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	score_label.text = "+0"
 	score_label.add_theme_font_override("font", _get_bold_font())
-	score_label.add_theme_font_size_override("font_size", 28)
+	score_label.add_theme_font_size_override("font_size", 32)
 	score_label.add_theme_color_override("font_color", Color("#0D3454"))
 	score_label.tooltip_text = "Individual card points captured this hand"
 	score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -922,11 +929,11 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 	# Large circular avatar deliberately overlaps the horizontal strip.
 	var avatar_frame := PanelContainer.new()
 	avatar_frame.name = "AvatarFrame_%d" % seat_idx
-	avatar_frame.position = Vector2(144, 6)
-	avatar_frame.size = Vector2(124, 124)
-	avatar_frame.custom_minimum_size = Vector2(124, 124)
+	avatar_frame.position = Vector2(164, 6)
+	avatar_frame.size = Vector2(136, 136)
+	avatar_frame.custom_minimum_size = Vector2(136, 136)
 	avatar_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var avatar_style := _create_circle_style(Color("#142333"), Color("#4FA2E8"), 62, 3)
+	var avatar_style := _create_circle_style(Color("#142333"), Color("#4FA2E8"), 68, 3)
 	avatar_style.shadow_color = Color(0.0, 0.86, 1.0, 0.62)
 	avatar_style.shadow_size = 14
 	avatar_style.shadow_offset = Vector2.ZERO
@@ -936,13 +943,13 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 
 	var blue_turn_ring := Panel.new()
 	blue_turn_ring.name = "TurnPulseRing_%d" % seat_idx
-	blue_turn_ring.position = Vector2(137, -1)
-	blue_turn_ring.size = Vector2(138, 138)
-	blue_turn_ring.pivot_offset = Vector2(69, 69)
+	blue_turn_ring.position = Vector2(157, -1)
+	blue_turn_ring.size = Vector2(150, 150)
+	blue_turn_ring.pivot_offset = Vector2(75, 75)
 	blue_turn_ring.z_index = 4
 	blue_turn_ring.visible = false
 	blue_turn_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var blue_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 69, 4)
+	var blue_ring_style := _create_circle_style(Color(0, 0, 0, 0), Color("#FFD54F"), 75, 4)
 	blue_ring_style.shadow_color = Color(1.0, 0.80, 0.22, 0.75)
 	blue_ring_style.shadow_size = 16
 	blue_ring_style.shadow_offset = Vector2.ZERO
@@ -952,8 +959,8 @@ func _create_blue_team_profile_card(parent: Control, seat_idx: int, title: Strin
 
 	var avatar_icon := TextureRect.new()
 	avatar_icon.name = "AvatarTexture_%d" % seat_idx
-	avatar_icon.custom_minimum_size = Vector2(106, 106)
-	avatar_icon.size = Vector2(106, 106)
+	avatar_icon.custom_minimum_size = Vector2(116, 116)
+	avatar_icon.size = Vector2(116, 116)
 	avatar_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	avatar_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	avatar_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1494,7 +1501,7 @@ func _refresh_seat_profiles(view: Dictionary) -> void:
 
 func _stat_grid_cell(default_val: String, text_color: Color, bg_color: Color, is_top: bool) -> Label:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(82, 46)
+	panel.custom_minimum_size = Vector2(100, 56)
 	var style := StyleBoxFlat.new()
 	style.bg_color = bg_color
 	style.border_color = Color("#00D9E8").darkened(0.4)
@@ -1511,14 +1518,15 @@ func _stat_grid_cell(default_val: String, text_color: Color, bg_color: Color, is
 	lbl.text = default_val
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 26)
+	lbl.add_theme_font_override("font", _get_bold_font())
+	lbl.add_theme_font_size_override("font_size", 32)
 	lbl.add_theme_color_override("font_color", text_color)
 	panel.add_child(lbl)
 	return lbl
 
 func _stat_grid_header(title: String) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(82, 28)
+	panel.custom_minimum_size = Vector2(100, 34)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.12, 0.20, 0.55)
 	style.border_color = Color("#00D9E8").darkened(0.5)
@@ -1529,7 +1537,8 @@ func _stat_grid_header(title: String) -> PanelContainer:
 	lbl.text = title
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 16)
+	lbl.add_theme_font_override("font", _get_bold_font())
+	lbl.add_theme_font_size_override("font_size", 21)
 	lbl.add_theme_color_override("font_color", Color("#8EB8D0"))
 	panel.add_child(lbl)
 	return panel
@@ -2204,7 +2213,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				bid_button.custom_minimum_size = Vector2(0, 42)
 				bid_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				bid_button.disabled = chosen < minimum
-				bid_button.add_theme_font_size_override("font_size", 24)
+				bid_button.add_theme_font_size_override("font_size", 26)
 				bid_button.add_theme_color_override("font_color", Color("#EAF5F7"))
 				bid_button.add_theme_color_override("font_disabled_color", Color("#60717D"))
 				bid_button.add_theme_stylebox_override("normal", _create_box_style(Color("#172A39"), Color("#31586A"), 8, 1))
@@ -2223,7 +2232,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			)
 			pass_button.custom_minimum_size = Vector2(170, 44)
 			pass_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			pass_button.add_theme_font_size_override("font_size", 22)
+			pass_button.add_theme_font_size_override("font_size", 25)
 			pass_button.add_theme_color_override("font_color", Color("#19222B"))
 			pass_button.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 8, 1))
 			pass_button.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 8, 2))
@@ -2276,29 +2285,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = 0.58
 			_action_panel.anchor_bottom = 0.58
-			_action_panel.offset_left = -165
-			_action_panel.offset_right = 165
-			_action_panel.offset_top = -68
-			_action_panel.offset_bottom = 68
+			_action_panel.offset_left = -190
+			_action_panel.offset_right = 190
+			_action_panel.offset_top = -78
+			_action_panel.offset_bottom = 78
 			var title := Label.new()
 			title.text = "DOUBLE?"
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			title.add_theme_font_size_override("font_size", 24)
+			title.add_theme_font_size_override("font_size", 28)
 			title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(title)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 14)
 			var btn_double := _make_action_button("2×", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_DOUBLE", "double": true}))
-			btn_double.custom_minimum_size = Vector2(118, 58)
-			btn_double.add_theme_font_size_override("font_size", 24)
+			btn_double.custom_minimum_size = Vector2(140, 66)
+			btn_double.add_theme_font_size_override("font_size", 28)
 			btn_double.add_theme_color_override("font_color", Color("#17222B"))
 			btn_double.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 10, 2))
 			btn_double.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 10, 2))
 			btn_double.add_theme_stylebox_override("pressed", _create_box_style(Color("#D5A43B"), Color("#FFF0B8"), 10, 2))
 			row.add_child(btn_double)
 			var btn_hold := _make_action_button("HOLD", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_DOUBLE", "double": false}))
-			btn_hold.custom_minimum_size = Vector2(118, 58)
-			btn_hold.add_theme_font_size_override("font_size", 24)
+			btn_hold.custom_minimum_size = Vector2(140, 66)
+			btn_hold.add_theme_font_size_override("font_size", 28)
 			row.add_child(btn_hold)
 			_action_content.add_child(row)
 			
@@ -2308,29 +2317,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = 0.58
 			_action_panel.anchor_bottom = 0.58
-			_action_panel.offset_left = -165
-			_action_panel.offset_right = 165
-			_action_panel.offset_top = -68
-			_action_panel.offset_bottom = 68
+			_action_panel.offset_left = -190
+			_action_panel.offset_right = 190
+			_action_panel.offset_top = -78
+			_action_panel.offset_bottom = 78
 			var title := Label.new()
 			title.text = "REDOUBLE?"
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			title.add_theme_font_size_override("font_size", 24)
+			title.add_theme_font_size_override("font_size", 28)
 			title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(title)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 14)
 			var btn_redouble := _make_action_button("4×", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_REDOUBLE", "redouble": true}))
-			btn_redouble.custom_minimum_size = Vector2(118, 58)
-			btn_redouble.add_theme_font_size_override("font_size", 24)
+			btn_redouble.custom_minimum_size = Vector2(140, 66)
+			btn_redouble.add_theme_font_size_override("font_size", 28)
 			btn_redouble.add_theme_color_override("font_color", Color("#FFFFFF"))
 			btn_redouble.add_theme_stylebox_override("normal", _create_box_style(Color("#C62828"), Color("#EF5350"), 10, 2))
 			btn_redouble.add_theme_stylebox_override("hover", _create_box_style(Color("#E53935"), Color("#FF8A80"), 10, 2))
 			btn_redouble.add_theme_stylebox_override("pressed", _create_box_style(Color("#B71C1C"), Color("#FF8A80"), 10, 2))
 			row.add_child(btn_redouble)
 			var btn_hold := _make_action_button("HOLD", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_REDOUBLE", "redouble": false}))
-			btn_hold.custom_minimum_size = Vector2(118, 58)
-			btn_hold.add_theme_font_size_override("font_size", 24)
+			btn_hold.custom_minimum_size = Vector2(140, 66)
+			btn_hold.add_theme_font_size_override("font_size", 28)
 			row.add_child(btn_hold)
 			_action_content.add_child(row)
 			
@@ -2341,8 +2350,8 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				var tram_button := _make_action_button("TRAM  ·  THE REST ARE MINE", func() -> void:
 					MultiplayerManager.submit_local_action({"type": "TRAM"})
 				)
-				tram_button.custom_minimum_size = Vector2(290, 58)
-				tram_button.add_theme_font_size_override("font_size", 22)
+				tram_button.custom_minimum_size = Vector2(340, 66)
+				tram_button.add_theme_font_size_override("font_size", 26)
 				tram_button.add_theme_color_override("font_color", Color("#19222B"))
 				tram_button.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 10, 1))
 				tram_button.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 10, 2))
@@ -2352,10 +2361,10 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				_action_panel.anchor_right = 0.5
 				_action_panel.anchor_top = 0.73
 				_action_panel.anchor_bottom = 0.73
-				_action_panel.offset_left = -160
-				_action_panel.offset_right = 160
-				_action_panel.offset_top = -40
-				_action_panel.offset_bottom = 40
+				_action_panel.offset_left = -185
+				_action_panel.offset_right = 185
+				_action_panel.offset_top = -44
+				_action_panel.offset_bottom = 44
 
 		GameState.Phase.PAIR_DECISION:
 			var pair_title := Label.new()

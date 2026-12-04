@@ -1,0 +1,40 @@
+29 Cards Android Build Information
+
+Build date: 2026-11-30
+App: 29 Cards
+Version name: 1.0.0
+Android version code: 1
+Package ID: com.revmax.twentynine
+Certificate subject/author label: CN=revmax creator
+Signing alias: revmax-release
+Build source commit: b9dff0d76b87563975b6913399a361feaba9a6c6
+Branch: codex/release-preparation
+Godot: 4.7.2.stable.official.ed1daf0bf
+Java: JDK 17
+Android compile/target API: 36
+Android minimum API: 26
+Architectures: arm64-v8a, x86_64
+Google Android SDK license: accepted for this build
+
+APK:
+  File: 29-Cards-v1.0.0-Android.apk
+  Size: 161087522 bytes
+  SHA-256: 61EC3476610A119D11F62466882C6AD3930E89D84005EB30E708AAB9D2EB70D5
+  Signature: verified with APK Signature Scheme v2
+
+AAB:
+  File: 29-Cards-v1.0.0-Android.aab
+  Size: 59318627 bytes
+  SHA-256: 41B35281772E7965A0384B2A7979225914D247C902599F39ABE363EAB63680F5
+  Signature: jarsigner returned "jar verified"; signer matches APK.
+  Note: JDK jarsigner reports self-signed/no-timestamp and archive stream-order warnings; no bundletool or Play Console verification was performed.
+
+Signer certificate SHA-256:
+  7da1b0ac821f4e5e82de47536abb5bf2609da7948473eb7e8b17ae698d4bc8b6
+
+Automated suites passed on the same gameplay source during the previous candidate build: production 85, audit/QA 59, audio 47, M3 acceptance 30, mixed multiplayer 34, network protocol 13, network session 19, Pass 22.15 6, Pass 22.16 11; card-table and responsive-viewport suites exited successfully. These suites were not rerun for this identity-only rebuild.
+
+Device verification: No Android device was connected. Installation, launch, physical gameplay/audio, and device-to-device multiplayer have not been tested.
+Publishing: No GitHub push, tag, or release was made. Public redistribution still needs project and third-party asset rights review.
+
+The new release keystore is release/private/revmax-cards-release.p12. Keep it and its password secure for future updates.

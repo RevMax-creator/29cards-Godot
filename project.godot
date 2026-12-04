@@ -14,7 +14,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="29 Card Game"
+config/name="29 Cards"
 config/version="1.0.0"
 run/main_scene="res://src/ui/app_shell.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -52,4 +52,5 @@ limits/debugger/max_chars_per_second=65536
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
+textures/canvas_textures/default_texture_filter=2
 environment/defaults/default_clear_color=Color(0.0392157, 0.054902, 0.0901961, 1)

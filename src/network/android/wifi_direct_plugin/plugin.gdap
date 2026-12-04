@@ -1,0 +1,4 @@
+[config]
+name="WifiDirect"
+binary_type="local"
+binary="WifiDirectPlugin.aar"

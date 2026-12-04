@@ -1,0 +1,4 @@
+[config]
+name="LocalHotspot"
+binary_type="local"
+binary="LocalHotspotPlugin.aar"

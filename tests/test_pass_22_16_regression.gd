@@ -225,11 +225,11 @@ func _init() -> void:
 	# 7. Mobile Gameplay Typography Verification
 	# -------------------------------------------------------------
 	var font_checks := [
-		"name_lbl.add_theme_font_size_override(\"font_size\", 26)",
+		"name_lbl.add_theme_font_size_override(\"font_size\", 30)",
 		"_stat_grid_cell(\"0\", t1_fg, t1_bg, true)",
-		"lbl.add_theme_font_size_override(\"font_size\", 26)",
+		"lbl.add_theme_font_size_override(\"font_size\", 32)",
 		"button.add_theme_font_size_override(\"font_size\", 22)",
-		"_status_banner.add_theme_font_size_override(\"font_size\", 24)",
+		"_status_banner.add_theme_font_size_override(\"font_size\", 32)",
 		"title.add_theme_font_size_override(\"font_size\", 24)"
 	]
 	var fonts_ok := true
