@@ -36,7 +36,8 @@ var _settings := {
 	"music_enabled": true,
 	"sfx_enabled": true,
 	"voice_enabled": true,
-	"haptics_enabled": true
+	"haptics_enabled": true,
+	"hand_layout": "fan"
 }
 var _active_settings_tab: int = SettingsTab.PROFILE
 var _settings_tab_panels: Array[Control] = []
@@ -1798,6 +1799,92 @@ func _show_settings() -> void:
 
 	gameplay_tab.add_child(_settings_divider())
 
+	# Player Hand Layout 2-way segmented selector (Card Fan vs 4x2 Grid)
+	var layout_block := VBoxContainer.new()
+	layout_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_block.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	layout_block.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout_block.add_theme_constant_override("separation", 18)
+	gameplay_tab.add_child(layout_block)
+
+	var layout_header := HBoxContainer.new()
+	layout_header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_header.add_theme_constant_override("separation", 18)
+	layout_block.add_child(layout_header)
+
+	var layout_icon := TextureRect.new()
+	layout_icon.custom_minimum_size = Vector2(38, 38)
+	layout_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	layout_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	layout_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	layout_icon.texture = load("res://src/ui/icons/gamepad.svg") as Texture2D
+	layout_icon.modulate = ThemePalette.ACCENT_CYAN
+	layout_header.add_child(layout_icon)
+
+	var layout_title_col := VBoxContainer.new()
+	layout_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_title_col.add_theme_constant_override("separation", 4)
+	layout_header.add_child(layout_title_col)
+
+	var layout_title := _label("Card Layout", 36, ThemePalette.TEXT_PRIMARY)
+	layout_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	layout_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	layout_title_col.add_child(layout_title)
+
+	var layout_sub := _label("Arrange your hand as a fan or 4×2 grid", 24, ThemePalette.TEXT_MUTED)
+	layout_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	layout_sub.autowrap_mode = TextServer.AUTOWRAP_OFF
+	layout_title_col.add_child(layout_sub)
+
+	var layout_seg_row := HBoxContainer.new()
+	layout_seg_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout_seg_row.add_theme_constant_override("separation", 14)
+	layout_block.add_child(layout_seg_row)
+
+	var layout_seg_buttons: Array[Button] = []
+	var layout_defs := [
+		{"mode": "fan", "name": "Card Fan", "desc": "Curved arc"},
+		{"mode": "grid", "name": "4×2 Grid", "desc": "Spaced rows"},
+	]
+	for ld in layout_defs:
+		var lmode: String = str(ld["mode"])
+		var lbtn := Button.new()
+		lbtn.focus_mode = Control.FOCUS_NONE
+		lbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbtn.custom_minimum_size = Vector2(0, 108)
+		var lvbox := VBoxContainer.new()
+		lvbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lvbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		lvbox.add_theme_constant_override("separation", 4)
+		lvbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lbtn.add_child(lvbox)
+
+		var lname := _label(str(ld["name"]), 30, ThemePalette.TEXT_PRIMARY)
+		lname.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lname.autowrap_mode = TextServer.AUTOWRAP_OFF
+		lname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lvbox.add_child(lname)
+
+		var ldesc := _label(str(ld["desc"]), 22, ThemePalette.TEXT_MUTED)
+		ldesc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ldesc.autowrap_mode = TextServer.AUTOWRAP_OFF
+		ldesc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lvbox.add_child(ldesc)
+
+		lbtn.set_meta("lmode", lmode)
+		lbtn.set_meta("lname", lname)
+		lbtn.set_meta("ldesc", ldesc)
+		lbtn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click", 0.02, 0.75)
+			_settings["hand_layout"] = lmode
+			_save_settings()
+			_settings_refresh_fn.call()
+		)
+		layout_seg_buttons.append(lbtn)
+		layout_seg_row.add_child(lbtn)
+
+	gameplay_tab.add_child(_settings_divider())
+
 	var rules_row := HBoxContainer.new()
 	rules_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rules_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1867,6 +1954,19 @@ func _show_settings() -> void:
 			dbtn.add_theme_stylebox_override("pressed", dst)
 			(dbtn.get_meta("dname") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_WARM_GOLD if active_d else ThemePalette.TEXT_PRIMARY)
 			(dbtn.get_meta("ddesc") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN if active_d else ThemePalette.TEXT_MUTED)
+		var current_layout: String = str(_settings.get("hand_layout", "fan"))
+		for lbtn in layout_seg_buttons:
+			var active_l: bool = (str(lbtn.get_meta("lmode")) == current_layout)
+			var lbg := ThemePalette.TABLE_FELT_EMERALD if active_l else Color(0.06, 0.11, 0.16, 0.55)
+			var lborder := ThemePalette.ACCENT_WARM_GOLD if active_l else Color(0.16, 0.30, 0.28, 0.65)
+			var lst := ThemePalette.create_button_style(lbg, lborder, 22)
+			lst.set_border_width_all(2 if active_l else 1)
+			lst.shadow_size = 0
+			lbtn.add_theme_stylebox_override("normal", lst)
+			lbtn.add_theme_stylebox_override("hover", lst)
+			lbtn.add_theme_stylebox_override("pressed", lst)
+			(lbtn.get_meta("lname") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_WARM_GOLD if active_l else ThemePalette.TEXT_PRIMARY)
+			(lbtn.get_meta("ldesc") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN if active_l else ThemePalette.TEXT_MUTED)
 
 	_settings_refresh_fn.call()
 
@@ -2369,7 +2469,8 @@ func _reset_settings() -> void:
 		"music_enabled": true,
 		"sfx_enabled": true,
 		"voice_enabled": true,
-		"haptics_enabled": true
+		"haptics_enabled": true,
+		"hand_layout": "fan"
 	}
 	_selected_difficulty = AIController.Difficulty.STANDARD
 	HapticsManager.set_haptics_enabled(true)
@@ -2389,6 +2490,8 @@ func _load_settings() -> void:
 		_settings["sfx_enabled"] = bool(config.get_value("audio", "sfx_enabled", true))
 		_settings["voice_enabled"] = bool(config.get_value("audio", "voice_enabled", true))
 		_settings["haptics_enabled"] = bool(config.get_value("gameplay", "haptics_enabled", true))
+		var saved_layout := str(config.get_value("gameplay", "hand_layout", "fan"))
+		_settings["hand_layout"] = "grid" if saved_layout == "grid" else "fan"
 		_selected_difficulty = clampi(int(config.get_value("gameplay", "ai_difficulty", AIController.Difficulty.STANDARD)), AIController.Difficulty.CASUAL, AIController.Difficulty.MASTER)
 	_apply_audio_settings()
 	HapticsManager.set_haptics_enabled(bool(_settings["haptics_enabled"]))
@@ -2401,6 +2504,7 @@ func _save_settings() -> void:
 	config.set_value("audio", "sfx_enabled", _settings["sfx_enabled"])
 	config.set_value("audio", "voice_enabled", _settings["voice_enabled"])
 	config.set_value("gameplay", "haptics_enabled", _settings["haptics_enabled"])
+	config.set_value("gameplay", "hand_layout", _settings["hand_layout"])
 	config.set_value("gameplay", "ai_difficulty", _selected_difficulty)
 	config.save(SETTINGS_PATH)
 

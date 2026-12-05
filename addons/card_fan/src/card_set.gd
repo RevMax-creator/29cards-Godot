@@ -27,6 +27,19 @@ extends Control
 @export var tap_select_only: bool = false
 @export var interaction_enabled: bool = true # Disable hover/click/drag for remote-seat fans.
 @export_range(0.55, 0.9, 0.01) var fan_center_y_ratio: float = 0.74
+@export var grid_mode: bool = false:
+	set(value):
+		if grid_mode == value:
+			return
+		grid_mode = value
+		if is_inside_tree():
+			_arrange_cards()
+@export var grid_columns: int = 4
+@export var grid_card_width: float = 204.0
+@export var grid_card_height: float = 294.0
+@export var grid_h_gap: float = 30.0
+@export var grid_v_gap: float = 24.0
+@export var grid_hover_offset: float = 16.0
 
 # ========== 扇形排列参数 / Fan Arrangement Parameters ==========
 ## 卡牌尺寸 / Card dimensions
@@ -111,6 +124,7 @@ signal card_clicked(card)  # 单击时触发 / Emitted on single click
 var hovered_card: Control = null
 var card_tweens: Dictionary = {}       # card -> Tween
 var card_base_angles: Dictionary = {}  # card -> 基础角度（度）/ base angle (degrees)
+var card_grid_positions: Dictionary = {} # card -> Vector2 base grid position
 
 # 摇杆状态 / Joystick state
 var joystick_active: bool = false
@@ -774,6 +788,15 @@ func _get_card_at_screen_pos(screen_pos: Vector2) -> Control:
 
 
 func _get_card_at_pos(local_pos: Vector2) -> Control:
+	if grid_mode:
+		for i in range(cards.size() - 1, -1, -1):
+			var card = cards[i]
+			if card == dragging_card:
+				continue
+			var cpos: Vector2 = card_grid_positions.get(card, card.position)
+			if local_pos.x >= cpos.x and local_pos.x < cpos.x + grid_card_width and local_pos.y >= cpos.y and local_pos.y < cpos.y + grid_card_height:
+				return card
+		return null
 	for i in range(cards.size() - 1, -1, -1):
 		var card = cards[i]
 		if card == dragging_card:
@@ -1034,8 +1057,9 @@ func insert_card_with_texture_from(texture: Texture2D, suit: String, rank: int, 
 
 	var card: Control = card_scene_resource.instantiate() as Control
 	card.set_card_data(suit, rank)
-	card.custom_minimum_size = Vector2(fan_card_width, fan_card_height)
-	card.size = Vector2(fan_card_width, fan_card_height)
+	var init_card_size := Vector2(grid_card_width, grid_card_height) if grid_mode else Vector2(fan_card_width, fan_card_height)
+	card.custom_minimum_size = init_card_size
+	card.size = init_card_size
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_update_fan_center()
@@ -1173,11 +1197,16 @@ func _keep_cursor_dot_on_top() -> void:
 ## 核心排列逻辑 / Core arrange logic
 func _do_arrange(entering_card: Control):
 	var count = cards.size()
+	var active_hover: Control = hovered_card if interaction_enabled else null
+
+	if grid_mode:
+		_do_arrange_grid(entering_card, active_hover)
+		return
+
 	var angle_step = _calculate_angle_step()
 	var total_fan = angle_step * max(0, count - 1)
 	var start_angle = -total_fan / 2.0
 
-	var active_hover: Control = hovered_card if interaction_enabled else null
 	var hovered_index = -1
 	if active_hover:
 		hovered_index = cards.find(active_hover)
@@ -1188,6 +1217,11 @@ func _do_arrange(entering_card: Control):
 		# 拖拽中的牌不参与排列 / Skip dragging card
 		if is_dragging and card == dragging_card:
 			continue
+
+		var fan_size := Vector2(fan_card_width, fan_card_height)
+		if card.size != fan_size:
+			card.custom_minimum_size = fan_size
+			card.size = fan_size
 
 		var base_angle = start_angle + i * angle_step
 		card_base_angles[card] = base_angle
@@ -1226,12 +1260,70 @@ func _do_arrange(entering_card: Control):
 			_tween_card(card, target_pos, target_rad, fan_arrange_duration)
 	_keep_cursor_dot_on_top()
 
+
+func _do_arrange_grid(entering_card: Control, active_hover: Control) -> void:
+	var count: int = cards.size()
+	var cols: int = maxi(1, grid_columns)
+	var rows: int = ceili(float(count) / float(cols)) if count > 0 else 1
+	var total_h: float = float(rows) * grid_card_height + float(maxi(0, rows - 1)) * grid_v_gap
+	var y0: float = (size.y - total_h) * 0.5
+	var grid_size := Vector2(grid_card_width, grid_card_height)
+
+	for i in range(count):
+		var card = cards[i]
+		if is_dragging and card == dragging_card:
+			continue
+
+		if card.size != grid_size:
+			card.custom_minimum_size = grid_size
+			card.size = grid_size
+
+		var r: int = i / cols
+		var c: int = i % cols
+		var row_count: int = mini(cols, count - r * cols)
+		var row_w: float = float(row_count) * grid_card_width + float(maxi(0, row_count - 1)) * grid_h_gap
+		var x0: float = (size.x - row_w) * 0.5
+		var base_pos := Vector2(
+			x0 + float(c) * (grid_card_width + grid_h_gap),
+			y0 + float(r) * (grid_card_height + grid_v_gap)
+		)
+
+		card_base_angles[card] = 0.0
+		card_grid_positions[card] = base_pos
+		card.set_original_position(base_pos)
+		_sync_card_z_and_tree_order(card, count if card == active_hover else i, i)
+
+		var target_pos: Vector2 = base_pos
+		if card == active_hover:
+			target_pos.y -= grid_hover_offset
+
+		if card == entering_card:
+			_tween_card_enter(card, target_pos, 0.0)
+		else:
+			_tween_card(card, target_pos, 0.0, fan_arrange_duration)
+	_keep_cursor_dot_on_top()
+
 ## 更新悬停/避让位置（不改变基础角度）/ Update hover/avoidance positions
 func _update_hover_positions():
 	if cards.is_empty():
 		return
 	var count = cards.size()
 	var active_hover: Control = hovered_card if interaction_enabled else null
+
+	if grid_mode:
+		for i in range(count):
+			var card = cards[i]
+			if is_dragging and card == dragging_card:
+				continue
+			_sync_card_z_and_tree_order(card, count if card == active_hover else i, i)
+			var base_pos: Vector2 = card_grid_positions.get(card, card.position)
+			var target_pos: Vector2 = base_pos
+			if card == active_hover:
+				target_pos.y -= grid_hover_offset
+			_tween_card(card, target_pos, 0.0, hover_duration)
+		_keep_cursor_dot_on_top()
+		return
+
 	var hovered_index = -1
 	if active_hover:
 		hovered_index = cards.find(active_hover)

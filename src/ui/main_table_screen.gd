@@ -80,6 +80,9 @@ var _table_overlay: Control
 
 var _trick_card_size: Vector2 = Vector2(130, 182)
 const OPPONENT_FAN_INWARD_OFFSET := 118.0
+const TABLE_SETTINGS_PATH := "user://29card_settings.cfg"
+
+var _hand_layout_mode: String = "fan"
 
 var _bold_font_cache: FontVariation
 var _seat_turn_rings: Dictionary = {}
@@ -642,6 +645,8 @@ func _build_table_ui() -> void:
 	_hand_fan.set_process_input(true)
 	_hand_fan.set_process(true)
 	_hand_fan.card_clicked.connect(_on_fan_card_clicked)
+	_hand_layout_mode = get_saved_hand_layout_mode()
+	_apply_hand_layout_mode()
 
 	_deal_overlay = Control.new()
 	_deal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2356,11 +2361,12 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				tram_button.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 10, 1))
 				tram_button.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 10, 2))
 				_action_content.add_child(tram_button)
+				var action_y: float = 0.61 if _hand_layout_mode == "grid" else 0.73
 				_action_panel.visible = true
 				_action_panel.anchor_left = 0.5
 				_action_panel.anchor_right = 0.5
-				_action_panel.anchor_top = 0.73
-				_action_panel.anchor_bottom = 0.73
+				_action_panel.anchor_top = action_y
+				_action_panel.anchor_bottom = action_y
 				_action_panel.offset_left = -185
 				_action_panel.offset_right = 185
 				_action_panel.offset_top = -44
@@ -2389,11 +2395,12 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			)
 			pair_row.add_child(btn_pass)
 			_action_content.add_child(pair_row)
+			var pair_action_y: float = 0.61 if _hand_layout_mode == "grid" else 0.73
 			_action_panel.visible = true
 			_action_panel.anchor_left = 0.5
 			_action_panel.anchor_right = 0.5
-			_action_panel.anchor_top = 0.73
-			_action_panel.anchor_bottom = 0.73
+			_action_panel.anchor_top = pair_action_y
+			_action_panel.anchor_bottom = pair_action_y
 			_action_panel.offset_left = -165
 			_action_panel.offset_right = 165
 			_action_panel.offset_top = -56
@@ -2644,3 +2651,89 @@ func _refresh_existing_match() -> void:
 # - Local hand is grouped by suit, then ranked high-to-low within each suit.
 # - Off-suit cards are dimmed only when a lead suit or forced revealed trump
 #   is actually mandatory; void hands and off-turn hands are not greyed.
+
+
+static func get_saved_hand_layout_mode() -> String:
+	var config := ConfigFile.new()
+	if config.load(TABLE_SETTINGS_PATH) == OK:
+		var mode := str(config.get_value("gameplay", "hand_layout", "fan"))
+		return "grid" if mode == "grid" else "fan"
+	return "fan"
+
+
+func set_hand_layout_mode(mode: String) -> void:
+	var normalized: String = "grid" if mode == "grid" else "fan"
+	if _hand_layout_mode == normalized:
+		return
+	_hand_layout_mode = normalized
+	_apply_hand_layout_mode()
+
+
+func _apply_hand_layout_mode() -> void:
+	var is_grid: bool = (_hand_layout_mode == "grid")
+
+	if is_instance_valid(_card_fan_container):
+		if is_grid:
+			_card_fan_container.anchor_left = 0.0
+			_card_fan_container.anchor_right = 1.0
+			_card_fan_container.anchor_top = 1.0
+			_card_fan_container.anchor_bottom = 1.0
+			_card_fan_container.offset_left = 0
+			_card_fan_container.offset_right = 0
+			_card_fan_container.offset_top = -656
+			_card_fan_container.offset_bottom = -44
+		else:
+			_card_fan_container.anchor_left = -0.04
+			_card_fan_container.anchor_right = 1.04
+			_card_fan_container.anchor_top = 1.0
+			_card_fan_container.anchor_bottom = 0.90
+			_card_fan_container.offset_left = 0
+			_card_fan_container.offset_right = 0
+			_card_fan_container.offset_top = -396
+			_card_fan_container.offset_bottom = -130
+
+	if is_instance_valid(_seat_panels.get(0)):
+		var player_panel: Control = _seat_panels[0] as Control
+		if is_grid:
+			player_panel.anchor_top = 1.0
+			player_panel.anchor_bottom = 1.0
+			player_panel.offset_top = -834
+			player_panel.offset_bottom = -686
+		else:
+			player_panel.anchor_top = 0.77
+			player_panel.anchor_bottom = 0.77
+			player_panel.offset_top = -74
+			player_panel.offset_bottom = 74
+
+	if is_instance_valid(_dealer_badges.get(0)):
+		var dealer_badge: Control = _dealer_badges[0] as Control
+		if is_grid:
+			dealer_badge.anchor_top = 1.0
+			dealer_badge.anchor_bottom = 1.0
+			dealer_badge.offset_top = -822
+			dealer_badge.offset_bottom = -790
+		else:
+			dealer_badge.anchor_top = 0.77
+			dealer_badge.anchor_bottom = 0.77
+			dealer_badge.offset_top = -62
+			dealer_badge.offset_bottom = -30
+
+	if is_instance_valid(_seat_trump_markers.get(0)):
+		var trump_marker: Control = _seat_trump_markers[0] as Control
+		if is_grid:
+			trump_marker.anchor_top = 1.0
+			trump_marker.anchor_bottom = 1.0
+			trump_marker.offset_top = -824
+			trump_marker.offset_bottom = -782
+		else:
+			trump_marker.anchor_top = 0.77
+			trump_marker.anchor_bottom = 0.77
+			trump_marker.offset_top = -64
+			trump_marker.offset_bottom = -22
+
+	if is_instance_valid(_hand_fan):
+		_hand_fan.grid_mode = is_grid
+		if _hand_fan.has_method("clear_interaction_state"):
+			_hand_fan.clear_interaction_state()
+		if _hand_fan.has_method("_arrange_cards"):
+			_hand_fan.call_deferred("_arrange_cards")
