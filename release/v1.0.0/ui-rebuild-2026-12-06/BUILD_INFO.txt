@@ -1,0 +1,38 @@
+29 Cards Android UI Rebuild — Build Information
+
+Build date: 2026-12-06
+App: 29 Cards
+Version name: 1.0.0
+Android version code: 1
+Package ID: com.revmax.twentynine
+Signing alias: revmax-release
+Certificate subject: CN=revmax creator
+Source base commit: b9dff0d76b87563975b6913399a361feaba9a6c6
+Build source: current working tree including uncommitted UI changes
+Godot: 4.7.2.stable.official.ed1daf0bf
+Java: JDK 17
+Android minimum API: 26
+Android target/compile API: 36
+Architectures: arm64-v8a and x86_64
+
+Release minification:
+  R8 enabled with minifyEnabled true.
+  R8 version: 8.6.27.
+  No pre-existing project ProGuard rules were found.
+  Custom rules are in the local generated Android template at android/build/proguard-rules.pro.
+  R8 mapping and removal reports are under android/build/build/outputs/mapping/standardRelease/.
+
+APK:
+  File: 29-Cards-v1.0.0-Android.apk
+  Size: 160236087 bytes
+  SHA-256: 19A3B0C34818FA9C1CB4435866BF7E890AD4D56416D86E6FE937505D2E7DCBCB
+  Signature: APK Signature Scheme v2 verified.
+  Certificate SHA-256: 7da1b0ac821f4e5e82de47536abb5bf2609da7948473eb7e8b17ae698d4bc8b6
+
+Build checks:
+  Confirmed package/version, min/target SDK, ARM64/x86_64, signature, and required native plugin classes.
+  The APK was not installed or run on a physical device.
+  Automated tests were not rerun for this rebuild.
+  No AAB was generated for this rebuild.
+
+The signing file is release/private/revmax-cards-release.p12. Keep it and its password secure for future updates.

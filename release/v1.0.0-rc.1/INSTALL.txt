@@ -1,0 +1,18 @@
+29 Cards — Private Android Candidate Install
+
+Install the APK file:
+  29-Cards-v1.0.0-rc.1-Android.apk
+
+Minimum Android: 8.0 (API 26)
+Supported architectures: ARM64-v8a and x86_64
+Package ID: com.sovereignstudio.card29
+
+Before installation, compare the APK SHA-256 with:
+  29-Cards-v1.0.0-rc.1-Android.apk.sha256
+
+Expected APK SHA-256:
+  F4DB94C8430BEFD4D9663BC55CBA8633EF550473A24DE3AF0C1C5679046D22B0
+
+Copy the APK to the Android device and open it. If prompted, allow installation from that file source. The app has not yet been installed or launched on a physical device.
+
+This is a private release candidate, not a public release. Do not post or redistribute it publicly until the project and bundled asset rights are cleared. Keep the release signing key and password secure for future app updates.

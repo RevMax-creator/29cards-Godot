@@ -1,0 +1,41 @@
+29 Cards Android Release Candidate — Build Information
+
+App: 29 Cards
+Version: 1.0.0-rc.1
+Android version code: 1
+Package ID: com.sovereignstudio.card29
+Build source commit: 86ec66f3708c72dd68acc13e8ad05cb735e5ad88
+Build branch: codex/release-preparation
+Godot: 4.7.2.stable.official.ed1daf0bf
+Java: JDK 17
+Android compile/target API: 36
+Android minimum API: 26
+Architectures: arm64-v8a, x86_64
+Google Android SDK license: accepted for this build
+
+APK:
+  File: 29-Cards-v1.0.0-rc.1-Android.apk
+  Size: 161087542 bytes
+  SHA-256: F4DB94C8430BEFD4D9663BC55CBA8633EF550473A24DE3AF0C1C5679046D22B0
+  Signature: verified with APK Signature Scheme v2
+
+AAB:
+  File: 29-Cards-v1.0.0-rc.1-Android.aab
+  Size: 59530226 bytes
+  SHA-256: D5CE2E7B6A4D8A7105A2CC85BA1F5400CE5817F31A1E3A909D5E1F682BD9FBB0
+  Signature: JAR signature verified; same signer as APK
+
+Signer certificate SHA-256:
+  2093ee6799c66da052816edf112e9d13a89d4d4aeb261801375a37fb71415797
+
+Automated test results:
+  Production 85 passed; Audit/QA 59 passed; Audio 47 passed.
+  M3 acceptance 30 passed; Mixed multiplayer 34 passed.
+  Network protocol 13 passed; Network session 19 passed.
+  Pass 22.15 6 passed; Pass 22.16 11 passed.
+  Card-table and responsive-viewport suites exited successfully.
+
+Device verification: No Android device was connected. Installation, launch, physical gameplay, audio, and device-to-device multiplayer have not been tested.
+Publishing: No GitHub push, tag, or release was made. Public distribution still needs project and third-party asset rights review.
+
+The release keystore is not included with these files. Preserve the owner-controlled keystore and its password securely so future updates can keep the same app signing identity.

@@ -1,0 +1,13 @@
+29 Cards — Private Android UI Rebuild
+
+APK: 29-Cards-v1.0.0-Android.apk
+Version: 1.0.0 (Android version code 1)
+Package ID: com.revmax.twentynine
+Minimum Android: 8.0 (API 26)
+Supported architectures: ARM64-v8a and x86_64
+
+Before installation, compare this APK with 29-Cards-v1.0.0-Android.apk.sha256.
+Expected SHA-256:
+19A3B0C34818FA9C1CB4435866BF7E890AD4D56416D86E6FE937505D2E7DCBCB
+
+Copy the APK to the Android device and open it. If prompted, allow installation from that file source. This minified APK has not been installed or launched on a physical device.
