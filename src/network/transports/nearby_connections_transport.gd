@@ -35,6 +35,7 @@ func _ready() -> void:
 		_plugin.connect("connection_result",    _on_connection_result)
 		_plugin.connect("disconnected",         _on_disconnected)
 		_plugin.connect("payload_received",     _on_payload_received)
+		_plugin.connect("nearby_error",         _on_nearby_error)
 	else:
 		is_available = false
 
@@ -81,8 +82,6 @@ func join_room(room_info: Dictionary) -> Error:
 	return OK
 
 func disconnect_from_host() -> void:
-	for ep in _peer_to_endpoint.values():
-		_plugin.call("disconnectFromEndpoint", ep)
 	cleanup()
 
 # ── Sending ──────────────────────────────────────────────────────────────────
@@ -100,6 +99,8 @@ func broadcast(raw: PackedByteArray) -> void:
 
 # ── Plugin callbacks ─────────────────────────────────────────────────────────
 func _on_endpoint_found(endpoint_id: String, endpoint_name: String, _service_id: String) -> void:
+	if _is_host:
+		return
 	room_discovered.emit({
 		"transport":   "nearby",
 		"room_name":   endpoint_name,
@@ -138,7 +139,19 @@ func _on_payload_received(endpoint_id: String, raw: PackedByteArray) -> void:
 	if peer_id >= 0:
 		message_received.emit(peer_id, raw)
 
+func _on_nearby_error(reason: String) -> void:
+	transport_error.emit("Nearby: %s" % reason)
+
 func cleanup() -> void:
+	if _plugin != null:
+		if _is_host:
+			_plugin.call("stopAdvertising")
+		_plugin.call("stopDiscovery")
+		_plugin.call("stopAllEndpoints")
 	_endpoint_to_peer.clear()
 	_peer_to_endpoint.clear()
 	state = TransportState.IDLE
+
+func _exit_tree() -> void:
+	# The plugin is a process-wide singleton: stop it calling this transport.
+	PluginSignals.disconnect_all(_plugin, self)

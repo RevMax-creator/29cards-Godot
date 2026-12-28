@@ -94,6 +94,13 @@ var _hint_progress_bar: ColorRect
 var _trump_reveal_toast: PanelContainer
 var _trump_reveal_toast_glyph: Label
 var _trump_reveal_toast_tween: Tween
+var _root_margin: MarginContainer
+## Current dialog scale used by _fs/_vs/_px while building phase controls.
+var _ui_k: float = 1.0
+var _trump_watermark: TrumpWatermark
+var _trump_watermark_suit: int = -2
+const ROOT_MARGIN_BASE := {"left": 12.0, "top": 10.0, "right": 12.0, "bottom": 8.0}
+var _cutout_push: Dictionary = {"top": 0.0, "bottom": 0.0}
 
 func _get_bold_font() -> FontVariation:
 	if _bold_font_cache == null:
@@ -104,6 +111,11 @@ func _get_bold_font() -> FontVariation:
 
 func _ready() -> void:
 	_build_table_ui()
+	_schedule_safe_area()
+	get_viewport().size_changed.connect(_schedule_safe_area)
+	# Android may deliver window insets a moment after the first frame.
+	get_tree().create_timer(0.35).timeout.connect(_apply_safe_area)
+	get_tree().create_timer(1.2).timeout.connect(_apply_safe_area)
 	MultiplayerManager.player_view_updated.connect(_on_player_view_updated)
 	MultiplayerManager.action_rejected.connect(_on_action_rejected)
 	MultiplayerManager.host_migration_completed.connect(_on_host_migration_completed)
@@ -133,10 +145,8 @@ func _build_table_ui() -> void:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 12)
-	margin.add_theme_constant_override("margin_right", 12)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	_root_margin = margin
+	_set_root_margins(_cutout_push)
 	add_child(margin)
 
 	var root := VBoxContainer.new()
@@ -510,6 +520,16 @@ func _build_table_ui() -> void:
 	_trick_arena.anchor_bottom = 0.42
 	_table_overlay.add_child(_trick_arena)
 
+	# Trump watermark in the open window between the four played cards:
+	# "?" while trump is hidden, then the trump suit once it is revealed.
+	# Added before the card slots so played cards always draw over it.
+	# Drawn as vector shapes centred on the arena origin, which is the exact
+	# centre of the four card slots.
+	_trump_watermark = TrumpWatermark.new()
+	_trump_watermark.name = "TrumpWatermark"
+	_trick_arena.add_child(_trump_watermark)
+	_set_trump_watermark(-1)
+
 	_trick_slots[2] = _create_card_slot(_trick_arena, Vector2(0, -TRICK_SPREAD_Y)) # Partner
 	_trick_slots[0] = _create_card_slot(_trick_arena, Vector2(0, TRICK_SPREAD_Y))  # You
 	_trick_slots[1] = _create_card_slot(_trick_arena, Vector2(-TRICK_SPREAD_X, 0)) # Left
@@ -535,15 +555,13 @@ func _build_table_ui() -> void:
 	_center_bid_box.anchor_right = 0.5
 	_center_bid_box.anchor_top = 0.42
 	_center_bid_box.anchor_bottom = 0.42
-	_center_bid_box.offset_left = -320
-	_center_bid_box.offset_right = 320
-	_center_bid_box.offset_top = -120
-	_center_bid_box.offset_bottom = 120
+	_center_bid_box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_center_bid_box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_center_bid_box.z_index = 100
 	_center_bid_box.z_as_relative = false
 	_center_bid_box.mouse_filter = Control.MOUSE_FILTER_STOP
 	var bid_panel_style := StyleBoxFlat.new()
-	bid_panel_style.bg_color = Color(0.04, 0.08, 0.13, 0.38)
+	bid_panel_style.bg_color = Color(0.04, 0.08, 0.13, 0.86)
 	bid_panel_style.border_color = Color("#00D9E8")
 	bid_panel_style.set_border_width_all(2)
 	bid_panel_style.set_corner_radius_all(12)
@@ -565,7 +583,7 @@ func _build_table_ui() -> void:
 	_center_bid_box.add_child(bid_margin)
 
 	_bid_vbox = VBoxContainer.new()
-	_bid_vbox.add_theme_constant_override("separation", 6)
+	_bid_vbox.add_theme_constant_override("separation", 12)
 	bid_margin.add_child(_bid_vbox)
 
 	_bid_header_hbox = HBoxContainer.new()
@@ -602,11 +620,14 @@ func _build_table_ui() -> void:
 	_bid_buttons_grid = GridContainer.new()
 	_bid_buttons_grid.columns = 7
 	_bid_buttons_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bid_buttons_grid.add_theme_constant_override("h_separation", 6)
-	_bid_buttons_grid.add_theme_constant_override("v_separation", 6)
+	_bid_buttons_grid.add_theme_constant_override("h_separation", 10)
+	_bid_buttons_grid.add_theme_constant_override("v_separation", 10)
 	_bid_buttons_scroll.add_child(_bid_buttons_grid)
+	_layout_bid_box()
 	
 	_action_panel = PanelContainer.new()
+	_action_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_action_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_action_panel.z_index = 100
 	_action_panel.z_as_relative = false
 	_action_panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -626,7 +647,7 @@ func _build_table_ui() -> void:
 	_table_overlay.add_child(_action_panel)
 	_action_content = VBoxContainer.new()
 	_action_content.alignment = BoxContainer.ALIGNMENT_CENTER
-	_action_content.add_theme_constant_override("separation", 8)
+	_action_content.add_theme_constant_override("separation", 14)
 	_action_panel.add_child(_action_content)
 	
 	_hand_fan = load("res://addons/card_fan/src/card_set.tscn").instantiate()
@@ -1393,6 +1414,12 @@ func _run_clockwise_deal_queue() -> void:
 			# Host completion is broadcast to every peer. Until that update arrives,
 			# all clients remain unable to bid, double, or play a card.
 			MultiplayerManager.notify_local_deal_animation_completed()
+		elif not bool(_last_view.get("deal_animation_pending", false)):
+			# The authoritative state already finished dealing (e.g. the table
+			# was reopened mid-hand via Continue / Back). No further broadcast
+			# will arrive, so re-apply the latest view in full: status banner,
+			# bid panel and action controls, not just the hand.
+			_on_player_view_updated(_last_view.duplicate(true))
 		else:
 			var viewer: int = int(_last_view.get("viewer_seat", 0))
 			var phase: int = int(_last_view.get("phase", -1))
@@ -1668,6 +1695,7 @@ func _on_player_view_updated(view: Dictionary) -> void:
 			_t2_dr_label.text = bidder_dr
 	
 	_update_player_trump_markers(view, my_seat)
+	_set_trump_watermark(int(view.get("visible_trump_suit", -1)) if bool(view.get("trump_revealed", false)) else -1)
 			
 	var latest_bid_by_seat: Dictionary = {}
 	for bid_event in view.get("bidding_history", []):
@@ -2035,6 +2063,13 @@ func _is_final_trick_animation_running() -> bool:
 
 func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> void:
 	# Remove phase-specific controls while preserving persistent UI containers.
+	# Dialog scale: result dialogs are drawn much larger for phones, and every
+	# dialog honours the Settings > Display size choice.
+	var size_pref: float = UiPrefs.control_scale()
+	if phase == GameState.Phase.HAND_SCORING or phase == GameState.Phase.MATCH_OVER:
+		_ui_k = minf(1.7 * size_pref, 2.3)
+	else:
+		_ui_k = minf(1.3 * size_pref, 2.3)
 
 	if is_instance_valid(_action_content):
 		for child in _action_content.get_children():
@@ -2070,14 +2105,14 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 		_action_panel.anchor_right = 0.5
 		_action_panel.anchor_top = 0.60
 		_action_panel.anchor_bottom = 0.60
-		_action_panel.offset_left = -185
-		_action_panel.offset_right = 185
-		_action_panel.offset_top = -82
-		_action_panel.offset_bottom = 82
+		_action_panel.offset_left = _px(-185)
+		_action_panel.offset_right = _px(185)
+		_action_panel.offset_top = _px(-82)
+		_action_panel.offset_bottom = _px(82)
 
 		var title := Label.new()
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 24)
+		title.add_theme_font_size_override("font_size", _fs(24))
 		title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 		_action_content.add_child(title)
 
@@ -2100,16 +2135,16 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 						var detail := Label.new()
 						detail.text = "%s takes +%d" % [winner_name, int(last_record.get("points", 0))]
 						detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-						detail.add_theme_font_size_override("font_size", 20)
+						detail.add_theme_font_size_override("font_size", _fs(20))
 						detail.add_theme_color_override("font_color", Color("#EAF5F7"))
 						_action_content.add_child(detail)
 				return
 
 			title.text = "HAND COMPLETE"
-			_action_panel.offset_left = -215
-			_action_panel.offset_right = 215
-			_action_panel.offset_top = -126
-			_action_panel.offset_bottom = 126
+			_action_panel.offset_left = _px(-215)
+			_action_panel.offset_right = _px(215)
+			_action_panel.offset_top = _px(-126)
+			_action_panel.offset_bottom = _px(126)
 
 			var summary: Dictionary = view.get("last_hand_summary", {})
 			var delta: int = int(summary.get("game_point_delta", 0))
@@ -2123,7 +2158,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			result_label.text = "CONTRACT %s" % ("MADE" if succeeded else "MISSED")
 			result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			result_label.add_theme_font_override("font", _get_bold_font())
-			result_label.add_theme_font_size_override("font_size", 22)
+			result_label.add_theme_font_size_override("font_size", _fs(22))
 			result_label.add_theme_color_override("font_color", Color("#64E89B") if succeeded else Color("#FF8A80"))
 			_action_content.add_child(result_label)
 
@@ -2136,8 +2171,8 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			breakdown_box.add_theme_stylebox_override("panel", bd_style)
 			var bd_grid := GridContainer.new()
 			bd_grid.columns = 2
-			bd_grid.add_theme_constant_override("h_separation", 24)
-			bd_grid.add_theme_constant_override("v_separation", 4)
+			bd_grid.add_theme_constant_override("h_separation", _fs(24))
+			bd_grid.add_theme_constant_override("v_separation", _fs(4))
 			breakdown_box.add_child(bd_grid)
 
 			var bid_text := "%d%s" % [orig_bid, ("  ·  %d×" % mult) if mult > 1 else ""]
@@ -2151,7 +2186,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				var k_lbl := Label.new()
 				k_lbl.text = str(row_data[0])
 				k_lbl.add_theme_font_override("font", _get_bold_font())
-				k_lbl.add_theme_font_size_override("font_size", 17)
+				k_lbl.add_theme_font_size_override("font_size", _fs(17))
 				k_lbl.add_theme_color_override("font_color", Color("#8EB8D0"))
 				bd_grid.add_child(k_lbl)
 
@@ -2160,7 +2195,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				v_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				v_lbl.add_theme_font_override("font", _get_bold_font())
-				v_lbl.add_theme_font_size_override("font_size", 18)
+				v_lbl.add_theme_font_size_override("font_size", _fs(18))
 				v_lbl.add_theme_color_override("font_color", row_data[2])
 				bd_grid.add_child(v_lbl)
 
@@ -2182,7 +2217,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				RulesEngine.start_new_hand(state, (state.dealer_seat + 1) % 4, state.match_seed)
 				MultiplayerManager._broadcast_state_from_host()
 			)
-			next_button.custom_minimum_size = Vector2(200, 48)
+			next_button.custom_minimum_size = _vs(200, 48)
 			_action_content.add_child(next_button)
 		else:
 			title.text = "MATCH OVER"
@@ -2190,13 +2225,13 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			var winner_label := Label.new()
 			winner_label.text = "BLUE TEAM WINS" if winning_team == 0 else ("CORAL TEAM WINS" if winning_team == 1 else "FINAL RESULT")
 			winner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			winner_label.add_theme_font_size_override("font_size", 22)
+			winner_label.add_theme_font_size_override("font_size", _fs(22))
 			winner_label.add_theme_color_override("font_color", Color("#EAF5F7"))
 			_action_content.add_child(winner_label)
 			var menu_button := _make_action_button("RETURN TO MENU", func() -> void:
 				return_to_menu.emit()
 			)
-			menu_button.custom_minimum_size = Vector2(220, 52)
+			menu_button.custom_minimum_size = _vs(220, 52)
 			_action_content.add_child(menu_button)
 		return
 
@@ -2208,6 +2243,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			var current_bid: int = int(view.get("current_bid", 0))
 			var minimum: int = RulesEngine.MIN_BID if current_bid == 0 else current_bid + 1
 			_bid_current_label.text = "Current bid  —" if current_bid <= 0 else "Current bid  %d" % current_bid
+			_layout_bid_box()
 
 			for amount in range(RulesEngine.MIN_BID, RulesEngine.MAX_BID + 1):
 				var chosen: int = amount
@@ -2215,10 +2251,10 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 					_center_bid_box.visible = false
 					MultiplayerManager.submit_local_action({"type": "BID", "amount": chosen})
 				)
-				bid_button.custom_minimum_size = Vector2(0, 42)
+				bid_button.custom_minimum_size = Vector2(0, _bid_metrics()["button_h"])
 				bid_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				bid_button.disabled = chosen < minimum
-				bid_button.add_theme_font_size_override("font_size", 26)
+				bid_button.add_theme_font_size_override("font_size", _bid_metrics()["button_font"])
 				bid_button.add_theme_color_override("font_color", Color("#EAF5F7"))
 				bid_button.add_theme_color_override("font_disabled_color", Color("#60717D"))
 				bid_button.add_theme_stylebox_override("normal", _create_box_style(Color("#172A39"), Color("#31586A"), 8, 1))
@@ -2235,9 +2271,10 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				_center_bid_box.visible = false
 				MultiplayerManager.submit_local_action({"type": "PASS_BID"})
 			)
-			pass_button.custom_minimum_size = Vector2(170, 44)
+			var bm: Dictionary = _bid_metrics()
+			pass_button.custom_minimum_size = Vector2(bm["pass_w"], bm["pass_h"])
 			pass_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			pass_button.add_theme_font_size_override("font_size", 25)
+			pass_button.add_theme_font_size_override("font_size", bm["pass_font"])
 			pass_button.add_theme_color_override("font_color", Color("#19222B"))
 			pass_button.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 8, 1))
 			pass_button.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 8, 2))
@@ -2251,29 +2288,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = 0.58
 			_action_panel.anchor_bottom = 0.58
-			_action_panel.offset_left = -175
-			_action_panel.offset_right = 175
-			_action_panel.offset_top = -66
-			_action_panel.offset_bottom = 66
+			_action_panel.offset_left = _px(-175)
+			_action_panel.offset_right = _px(175)
+			_action_panel.offset_top = _px(-66)
+			_action_panel.offset_bottom = _px(66)
 			var title := Label.new()
 			title.text = "CHOOSE TRUMP"
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			title.add_theme_font_size_override("font_size", 24)
+			title.add_theme_font_size_override("font_size", _fs(24))
 			title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(title)
 			
 			var row := HBoxContainer.new()
 			row.alignment = BoxContainer.ALIGNMENT_CENTER
-			row.add_theme_constant_override("separation", 10)
+			row.add_theme_constant_override("separation", _fs(10))
 			_action_content.add_child(row)
 			for suit_id in range(4):
 				var button := Button.new()
 				var symbol: String = str(CardDefs.SUIT_SYMBOLS[suit_id])
 				var ink: Color = ThemePalette.SUIT_CRIMSON if suit_id in [CardDefs.Suit.HEARTS, CardDefs.Suit.DIAMONDS] else ThemePalette.ACCENT_CYAN
 				button.text = symbol
-				button.custom_minimum_size = Vector2(66, 60)
+				button.custom_minimum_size = _vs(66, 60)
 				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				button.add_theme_font_size_override("font_size", 36)
+				button.add_theme_font_size_override("font_size", _fs(36))
 				button.add_theme_color_override("font_color", ink)
 				button.add_theme_stylebox_override("normal", _create_box_style(Color("#132738"), Color("#26556C"), 10, 1))
 				button.add_theme_stylebox_override("hover", _create_box_style(Color("#1A3E52"), Color("#00D9E8"), 10, 2))
@@ -2290,29 +2327,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = 0.58
 			_action_panel.anchor_bottom = 0.58
-			_action_panel.offset_left = -190
-			_action_panel.offset_right = 190
-			_action_panel.offset_top = -78
-			_action_panel.offset_bottom = 78
+			_action_panel.offset_left = _px(-190)
+			_action_panel.offset_right = _px(190)
+			_action_panel.offset_top = _px(-78)
+			_action_panel.offset_bottom = _px(78)
 			var title := Label.new()
 			title.text = "DOUBLE?"
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			title.add_theme_font_size_override("font_size", 28)
+			title.add_theme_font_size_override("font_size", _fs(28))
 			title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(title)
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 14)
+			row.add_theme_constant_override("separation", _fs(14))
 			var btn_double := _make_action_button("2×", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_DOUBLE", "double": true}))
-			btn_double.custom_minimum_size = Vector2(140, 66)
-			btn_double.add_theme_font_size_override("font_size", 28)
+			btn_double.custom_minimum_size = _vs(140, 66)
+			btn_double.add_theme_font_size_override("font_size", _fs(28))
 			btn_double.add_theme_color_override("font_color", Color("#17222B"))
 			btn_double.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 10, 2))
 			btn_double.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 10, 2))
 			btn_double.add_theme_stylebox_override("pressed", _create_box_style(Color("#D5A43B"), Color("#FFF0B8"), 10, 2))
 			row.add_child(btn_double)
 			var btn_hold := _make_action_button("HOLD", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_DOUBLE", "double": false}))
-			btn_hold.custom_minimum_size = Vector2(140, 66)
-			btn_hold.add_theme_font_size_override("font_size", 28)
+			btn_hold.custom_minimum_size = _vs(140, 66)
+			btn_hold.add_theme_font_size_override("font_size", _fs(28))
 			row.add_child(btn_hold)
 			_action_content.add_child(row)
 			
@@ -2322,29 +2359,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = 0.58
 			_action_panel.anchor_bottom = 0.58
-			_action_panel.offset_left = -190
-			_action_panel.offset_right = 190
-			_action_panel.offset_top = -78
-			_action_panel.offset_bottom = 78
+			_action_panel.offset_left = _px(-190)
+			_action_panel.offset_right = _px(190)
+			_action_panel.offset_top = _px(-78)
+			_action_panel.offset_bottom = _px(78)
 			var title := Label.new()
 			title.text = "REDOUBLE?"
 			title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			title.add_theme_font_size_override("font_size", 28)
+			title.add_theme_font_size_override("font_size", _fs(28))
 			title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(title)
 			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 14)
+			row.add_theme_constant_override("separation", _fs(14))
 			var btn_redouble := _make_action_button("4×", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_REDOUBLE", "redouble": true}))
-			btn_redouble.custom_minimum_size = Vector2(140, 66)
-			btn_redouble.add_theme_font_size_override("font_size", 28)
+			btn_redouble.custom_minimum_size = _vs(140, 66)
+			btn_redouble.add_theme_font_size_override("font_size", _fs(28))
 			btn_redouble.add_theme_color_override("font_color", Color("#FFFFFF"))
 			btn_redouble.add_theme_stylebox_override("normal", _create_box_style(Color("#C62828"), Color("#EF5350"), 10, 2))
 			btn_redouble.add_theme_stylebox_override("hover", _create_box_style(Color("#E53935"), Color("#FF8A80"), 10, 2))
 			btn_redouble.add_theme_stylebox_override("pressed", _create_box_style(Color("#B71C1C"), Color("#FF8A80"), 10, 2))
 			row.add_child(btn_redouble)
 			var btn_hold := _make_action_button("HOLD", func() -> void: MultiplayerManager.submit_local_action({"type": "CALL_REDOUBLE", "redouble": false}))
-			btn_hold.custom_minimum_size = Vector2(140, 66)
-			btn_hold.add_theme_font_size_override("font_size", 28)
+			btn_hold.custom_minimum_size = _vs(140, 66)
+			btn_hold.add_theme_font_size_override("font_size", _fs(28))
 			row.add_child(btn_hold)
 			_action_content.add_child(row)
 			
@@ -2355,8 +2392,8 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				var tram_button := _make_action_button("TRAM  ·  THE REST ARE MINE", func() -> void:
 					MultiplayerManager.submit_local_action({"type": "TRAM"})
 				)
-				tram_button.custom_minimum_size = Vector2(340, 66)
-				tram_button.add_theme_font_size_override("font_size", 26)
+				tram_button.custom_minimum_size = _vs(340, 66)
+				tram_button.add_theme_font_size_override("font_size", _fs(26))
 				tram_button.add_theme_color_override("font_color", Color("#19222B"))
 				tram_button.add_theme_stylebox_override("normal", _create_box_style(Color("#E6B84F"), Color("#F4D178"), 10, 1))
 				tram_button.add_theme_stylebox_override("hover", _create_box_style(Color("#F2CC70"), Color("#FFF0B8"), 10, 2))
@@ -2367,21 +2404,21 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				_action_panel.anchor_right = 0.5
 				_action_panel.anchor_top = action_y
 				_action_panel.anchor_bottom = action_y
-				_action_panel.offset_left = -185
-				_action_panel.offset_right = 185
-				_action_panel.offset_top = -44
-				_action_panel.offset_bottom = 44
+				_action_panel.offset_left = _px(-185)
+				_action_panel.offset_right = _px(185)
+				_action_panel.offset_top = _px(-44)
+				_action_panel.offset_bottom = _px(44)
 
 		GameState.Phase.PAIR_DECISION:
 			var pair_title := Label.new()
 			pair_title.text = "ROYAL PAIR?"
 			pair_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			pair_title.add_theme_font_size_override("font_size", 24)
+			pair_title.add_theme_font_size_override("font_size", _fs(24))
 			pair_title.add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN)
 			_action_content.add_child(pair_title)
 
 			var pair_row := HBoxContainer.new()
-			pair_row.add_theme_constant_override("separation", 12)
+			pair_row.add_theme_constant_override("separation", _fs(12))
 			var btn_declare := _make_action_button("DECLARE +4", func() -> void:
 				MultiplayerManager.submit_local_action({"type": "DECLARE_PAIR"})
 			)
@@ -2401,17 +2438,29 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 			_action_panel.anchor_right = 0.5
 			_action_panel.anchor_top = pair_action_y
 			_action_panel.anchor_bottom = pair_action_y
-			_action_panel.offset_left = -165
-			_action_panel.offset_right = 165
-			_action_panel.offset_top = -56
-			_action_panel.offset_bottom = 56
+			_action_panel.offset_left = _px(-165)
+			_action_panel.offset_right = _px(165)
+			_action_panel.offset_top = _px(-56)
+			_action_panel.offset_bottom = _px(56)
+
+func _fs(value: float) -> int:
+	return int(round(value * _ui_k))
+
+
+func _vs(x: float, y: float) -> Vector2:
+	return Vector2(round(x * _ui_k), round(y * _ui_k))
+
+
+func _px(value: float) -> float:
+	return round(value * _ui_k)
+
 
 func _make_action_button(value: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = value
-	button.custom_minimum_size = Vector2(88, 48)
+	button.custom_minimum_size = _vs(88, 48)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 22)
+	button.add_theme_font_size_override("font_size", _fs(22))
 	button.add_theme_color_override("font_color", Color("#EAF5F7"))
 	button.add_theme_color_override("font_hover_color", Color("#00FFFF"))
 	button.add_theme_color_override("font_pressed_color", Color("#FFFFFF"))
@@ -2559,6 +2608,21 @@ func _update_turn_rings(active_relative_seat: int) -> void:
 			_active_turn_ring_tween.parallel().tween_property(active_ring, "modulate:a", 1.0, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+func _set_trump_watermark(suit_id: int) -> void:
+	if not is_instance_valid(_trump_watermark):
+		return
+	if suit_id >= 0 and not CardDefs.SUIT_SYMBOLS.has(suit_id):
+		suit_id = -1
+	if suit_id == _trump_watermark_suit:
+		return
+	_trump_watermark_suit = suit_id
+	if suit_id < 0:
+		_trump_watermark.set_mark(-1, Color(0.90, 0.97, 1.0, 0.40))
+		return
+	var is_red: bool = suit_id in [CardDefs.Suit.HEARTS, CardDefs.Suit.DIAMONDS]
+	_trump_watermark.set_mark(suit_id, Color(1.0, 0.36, 0.40, 0.50) if is_red else Color(0.92, 0.98, 1.0, 0.42))
+
+
 func _show_trump_reveal_toast(suit_id: int) -> void:
 	if not is_instance_valid(_trump_reveal_toast) or not is_instance_valid(_trump_reveal_toast_glyph):
 		return
@@ -2651,6 +2715,99 @@ func _refresh_existing_match() -> void:
 # - Local hand is grouped by suit, then ranked high-to-low within each suit.
 # - Off-suit cards are dimmed only when a lead suit or forced revealed trump
 #   is actually mandatory; void hands and off-turn hands are not greyed.
+
+
+## Bid panel sizing. The Standard size is already larger than the original
+## compact panel; Large / Extra Large (Settings > Display) trade columns for
+## bigger, easier-to-tap numbers.
+func _bid_metrics() -> Dictionary:
+	var sc: float = UiPrefs.control_scale()
+	var cols: int = 7
+	if sc >= 1.45:
+		cols = 4
+	elif sc >= 1.2:
+		cols = 5
+	var bid_count: int = RulesEngine.MAX_BID - RulesEngine.MIN_BID + 1
+	return {
+		"scale": sc,
+		"columns": cols,
+		"rows": int(ceil(float(bid_count) / float(cols))),
+		"button_h": int(round(78.0 * sc)),
+		"button_font": int(round(38.0 * sc)),
+		"title_font": int(round(32.0 * sc)),
+		"current_font": int(round(28.0 * sc)),
+		"pass_w": int(round(260.0 * sc)),
+		"pass_h": int(round(76.0 * sc)),
+		"pass_font": int(round(34.0 * sc)),
+		"width": 900.0,
+	}
+
+
+func _layout_bid_box() -> void:
+	if not is_instance_valid(_center_bid_box):
+		return
+	var m: Dictionary = _bid_metrics()
+	_bid_buttons_grid.columns = int(m["columns"])
+	var rows: int = int(m["rows"])
+	var grid_h: float = rows * float(m["button_h"]) + (rows - 1) * 10.0
+	_bid_buttons_scroll.custom_minimum_size = Vector2(0, grid_h)
+	_bid_title_label.add_theme_font_size_override("font_size", int(m["title_font"]))
+	_bid_title_label.add_theme_font_override("font", _get_bold_font())
+	_bid_current_label.add_theme_font_size_override("font_size", int(m["current_font"]))
+	_bid_current_label.add_theme_color_override("font_color", Color("#C9D8E4"))
+	var header_h: float = float(m["title_font"]) * 1.45
+	var total_h: float = 20.0 + 16.0 + header_h + 12.0 + grid_h + 12.0 + float(m["pass_h"])
+	var half_w: float = float(m["width"]) * 0.5
+	# Prefer the open felt between the side opponents (y = 0.45, +88 px) and
+	# the local player's profile (y = 0.77, -74 px) so everyone's bid status
+	# stays visible. Panels too tall for that gap fall back to table centre.
+	var overlay_h: float = _table_overlay.size.y if is_instance_valid(_table_overlay) and _table_overlay.size.y > 600.0 else 2260.0
+	var gap_top: float = overlay_h * 0.45 + 92.0
+	var gap_bottom: float = overlay_h * 0.77 - 78.0
+	var anchor_y: float = 0.42
+	if total_h <= gap_bottom - gap_top:
+		anchor_y = ((gap_top + gap_bottom) * 0.5) / overlay_h
+	_center_bid_box.anchor_top = anchor_y
+	_center_bid_box.anchor_bottom = anchor_y
+	_center_bid_box.offset_left = -half_w
+	_center_bid_box.offset_right = half_w
+	_center_bid_box.offset_top = -total_h * 0.5
+	_center_bid_box.offset_bottom = total_h * 0.5
+
+
+## Keeps the table's text and buttons clear of camera punch-holes / notches.
+## Only content a cutout would actually cover is moved: a small centred notch
+## above the empty middle of the header changes nothing, a punch-hole over the
+## back button or the turn label moves the table down just enough.
+## No-op on phones without a cutout or when "Avoid Camera Cutout" is off.
+func _apply_safe_area() -> void:
+	if not is_inside_tree() or not is_instance_valid(_root_margin):
+		return
+	var rects: Array[Rect2] = UiPrefs.get_cutout_rects(get_viewport())
+	var push: Dictionary = {"top": 0.0, "bottom": 0.0}
+	if not rects.is_empty():
+		var content: Array[Control] = UiPrefs.collect_content(_root_margin, [])
+		push = UiPrefs.cutout_push(content, rects, _cutout_push)
+	_cutout_push = push
+	_set_root_margins(push)
+
+
+## Re-checks once the containers have laid out (two frames).
+func _schedule_safe_area() -> void:
+	if not is_inside_tree():
+		return
+	get_tree().process_frame.connect(func() -> void:
+		if is_inside_tree():
+			get_tree().process_frame.connect(_apply_safe_area, CONNECT_ONE_SHOT)
+	, CONNECT_ONE_SHOT)
+
+
+func _set_root_margins(push: Dictionary) -> void:
+	if not is_instance_valid(_root_margin):
+		return
+	for side in ["left", "top", "right", "bottom"]:
+		var base: float = float(ROOT_MARGIN_BASE[side])
+		_root_margin.add_theme_constant_override("margin_" + side, int(round(base + float(push.get(side, 0.0)))))
 
 
 static func get_saved_hand_layout_mode() -> String:

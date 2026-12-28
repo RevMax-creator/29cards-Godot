@@ -15,12 +15,14 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="29 Cards"
-config/version="1.0.0"
+config/version="1.0.1"
 run/main_scene="res://src/ui/app_shell.tscn"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.0392157, 0.054902, 0.0901961, 1)
 boot_splash/stretch_mode=0
 boot_splash/image="res://assets/boot_splash_logo.png"
+config/icon="res://assets/app_icon/icon_512.png"
 
 [autoload]
 
@@ -39,6 +41,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=1
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/card29_android_plugins/plugin.cfg")
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true
@@ -46,6 +52,7 @@ pointing/emulate_touch_from_mouse=true
 [network]
 
 limits/debugger/max_chars_per_second=65536
+webrtc/signaling_url=""
 
 [rendering]
 

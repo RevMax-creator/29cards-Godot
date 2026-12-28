@@ -18,6 +18,7 @@ const CHANNEL_LABEL: String = "29cards"
 ## clients use peer_id=1 for the host connection.
 var _connections: Dictionary = {}   # peer_id(int) → WebRTCPeerConnection
 var _channels: Dictionary   = {}   # peer_id(int) → WebRTCDataChannel
+var _channel_open: Dictionary = {}  # peer_id(int) → bool (last seen open)
 
 var _signaling: SignalingClient = null
 var _is_host: bool = false
@@ -33,10 +34,37 @@ func _ready() -> void:
 	_ice_servers = WebRtcConfig.get_ice_servers()
 
 func _process(_delta: float) -> void:
-	# Poll all active connections.
+	# WebRTCDataChannel has no signals: poll connections and channels.
 	for peer_id in _connections.keys():
 		var conn: WebRTCPeerConnection = _connections[peer_id]
 		conn.poll()
+		var ch: WebRTCDataChannel = _channels.get(peer_id)
+		if ch == null:
+			continue
+		var is_open: bool = ch.get_ready_state() == WebRTCDataChannel.STATE_OPEN
+		var was_open: bool = bool(_channel_open.get(peer_id, false))
+		if is_open and not was_open:
+			_channel_open[peer_id] = true
+			state = TransportState.CONNECTED
+			peer_connected.emit(peer_id)
+		while ch.get_available_packet_count() > 0:
+			message_received.emit(peer_id, ch.get_packet())
+		var failed: bool = conn.get_connection_state() == WebRTCPeerConnection.STATE_FAILED
+		if was_open and (ch.get_ready_state() == WebRTCDataChannel.STATE_CLOSED or failed):
+			_channel_open[peer_id] = false
+			peer_disconnected.emit(peer_id)
+			_drop_peer(peer_id)
+		elif not was_open and failed:
+			transport_error.emit("WebRTC: could not connect directly to %s. A TURN relay may be needed on this network." % ("the host" if not _is_host else "a player"))
+			_drop_peer(peer_id)
+
+func _drop_peer(peer_id: int) -> void:
+	var conn: WebRTCPeerConnection = _connections.get(peer_id)
+	if conn != null:
+		conn.close()
+	_connections.erase(peer_id)
+	_channels.erase(peer_id)
+	_channel_open.erase(peer_id)
 
 # ── Host API ─────────────────────────────────────────────────────────────────
 func start_host(session_id: String, options: Dictionary = {}) -> Error:
@@ -45,23 +73,21 @@ func start_host(session_id: String, options: Dictionary = {}) -> Error:
 		return ERR_UNAVAILABLE
 	_is_host = true
 	local_seat_webrtc = 0
-	var server_url: String = options.get("signaling_url", WebRtcConfig.DEFAULT_SIGNALING_URL)
+	var server_url: String = options.get("signaling_url", WebRtcConfig.get_signaling_url())
 	_signaling = SignalingClient.new()
 	add_child(_signaling)
 	_signaling.room_created.connect(_on_room_created)
 	_signaling.peer_joined.connect(_on_remote_peer_joined_signaling)
 	_signaling.sdp_received.connect(_on_sdp_received)
 	_signaling.ice_received.connect(_on_ice_received)
+	_signaling.peer_left.connect(_on_remote_peer_left_signaling)
 	_signaling.signaling_error.connect(func(d: String) -> void: transport_error.emit(d))
 	var err: Error = _signaling.connect_to_server(server_url)
 	if err != OK:
 		return err
-	# After WebSocket opens, request room creation on the next frame.
 	state = TransportState.HOSTING
-	get_tree().process_frame.connect(func() -> void:
-		if is_instance_valid(_signaling):
-			_signaling.request_create_room()
-	, CONNECT_ONE_SHOT)
+	# Queued by the client until the WebSocket is open.
+	_signaling.request_create_room()
 	return OK
 
 func stop_host() -> void:
@@ -72,23 +98,24 @@ func join_room(room_info: Dictionary) -> Error:
 	if not is_available:
 		return ERR_UNAVAILABLE
 	_is_host = false
-	var server_url: String = str(room_info.get("signaling_url", WebRtcConfig.DEFAULT_SIGNALING_URL))
-	var code: String = str(room_info.get("room_code", ""))
+	var server_url: String = str(room_info.get("signaling_url", WebRtcConfig.get_signaling_url()))
+	var code: String = str(room_info.get("room_code", "")).strip_edges().to_upper()
+	if code.is_empty():
+		return ERR_INVALID_PARAMETER
 	_signaling = SignalingClient.new()
 	add_child(_signaling)
 	_signaling.room_joined.connect(_on_room_joined)
 	_signaling.peer_joined.connect(_on_remote_peer_joined_signaling)
 	_signaling.sdp_received.connect(_on_sdp_received)
 	_signaling.ice_received.connect(_on_ice_received)
+	_signaling.room_full.connect(func() -> void: transport_error.emit("Room %s is full." % code))
+	_signaling.room_not_found.connect(func() -> void: transport_error.emit("Room %s was not found. Check the code." % code))
 	_signaling.signaling_error.connect(func(d: String) -> void: transport_error.emit(d))
 	var err: Error = _signaling.connect_to_server(server_url)
 	if err != OK:
 		return err
 	state = TransportState.CONNECTING
-	get_tree().process_frame.connect(func() -> void:
-		if is_instance_valid(_signaling):
-			_signaling.request_join_room(code)
-	, CONNECT_ONE_SHOT)
+	_signaling.request_join_room(code)
 	return OK
 
 # ── Sending ──────────────────────────────────────────────────────────────────
@@ -111,6 +138,11 @@ func _on_room_created(room_code: String) -> void:
 		"host":        true,
 	})
 	transport_ready.emit()
+
+func _on_remote_peer_left_signaling(seat: int) -> void:
+	# A player who never finished connecting left the room.
+	if _is_host and _connections.has(seat) and not bool(_channel_open.get(seat, false)):
+		_drop_peer(seat)
 
 func _on_room_joined(room_code: String, seat: int) -> void:
 	local_seat_webrtc = seat
@@ -159,18 +191,8 @@ func _create_peer_connection(peer_id: int, make_offer: bool, remote_sig_seat: in
 	ch.write_mode = WebRTCDataChannel.WRITE_MODE_BINARY
 	_connections[peer_id] = conn
 	_channels[peer_id] = ch
-	# Poll channel readiness in _process; wire packet reading here.
-	ch.connect("packet_received", func() -> void:
-		while ch.get_available_packet_count() > 0:
-			message_received.emit(peer_id, ch.get_packet())
-	)
-	ch.connect("connect", func() -> void:
-		state = TransportState.CONNECTED
-		peer_connected.emit(peer_id)
-	)
-	ch.connect("close", func() -> void:
-		peer_disconnected.emit(peer_id)
-	)
+	_channel_open[peer_id] = false
+	# Opening, packets and closing are polled in _process.
 	if make_offer:
 		conn.create_offer()
 
@@ -179,6 +201,7 @@ func cleanup() -> void:
 		conn.close()
 	_connections.clear()
 	_channels.clear()
+	_channel_open.clear()
 	if _signaling != null:
 		_signaling.disconnect_from_server()
 		_signaling.queue_free()

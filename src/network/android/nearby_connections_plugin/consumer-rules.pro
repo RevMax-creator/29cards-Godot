@@ -1,0 +1,1 @@
+-keep class com.sovereignstudio.card29.nearby.** { *; }

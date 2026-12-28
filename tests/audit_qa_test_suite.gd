@@ -23,6 +23,7 @@ func _ready() -> void:
 	_test_pass_22_17_audio_pipeline()
 	_test_ui_polish_and_shuffle_overlay()
 	_test_pass_22_25_readability()
+	await _test_release_polish()
 	print("==================================================")
 	print("QA TEST RESULTS: %d PASSED | %d FAILED" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -178,7 +179,7 @@ func _test_bidding_panel_ui_dimensions_and_layout() -> void:
 	_assert_true(style is StyleBoxFlat, "F-04: Bidding panel uses StyleBoxFlat")
 	if style is StyleBoxFlat:
 		var flat: StyleBoxFlat = style as StyleBoxFlat
-		_assert_true(flat.bg_color.a < 0.5, "F-05: Bidding panel interior is nearly transparent (alpha=%.2f < 0.5), not filled solid" % flat.bg_color.a)
+		_assert_true(flat.bg_color.a >= 0.75, "F-05: Bidding panel background is solid enough for readable numbers (alpha=%.2f >= 0.75)" % flat.bg_color.a)
 		_assert_true(flat.border_width_left >= 2, "F-06: Bidding panel has clean outline border (width=%d >= 2)" % flat.border_width_left)
 
 	# Rebuild bidding phase controls and verify all 14 bid buttons (15..28) + Pass are present
@@ -358,7 +359,9 @@ func _test_pass_22_25_readability() -> void:
 	_assert_true(shuffle_w >= 450.0 and screen._shuffle_label.get_theme_font_size("font_size") >= 26, "J-04: Shuffle indicator enlarged (width=%.0fpx)" % shuffle_w)
 
 	var bid_box: PanelContainer = screen._center_bid_box
-	_assert_true(bid_box.offset_left == -320.0 and bid_box.offset_right == 320.0 and bid_box.offset_top == -120.0 and bid_box.offset_bottom == 120.0, "J-05: Bidding box geometry strictly preserved at 640x240")
+	var bid_w: float = bid_box.offset_right - bid_box.offset_left
+	var bid_h: float = bid_box.offset_bottom - bid_box.offset_top
+	_assert_true(bid_w >= 880.0 and bid_h >= 320.0 and is_equal_approx(bid_box.offset_left, -bid_box.offset_right), "J-05: Bidding box enlarged and centred (%.0fx%.0f)" % [bid_w, bid_h])
 
 	var hold_view := {
 		"state_revision": 1,
@@ -380,3 +383,89 @@ func _test_pass_22_25_readability() -> void:
 	_assert_true(hold_w >= 320.0 and hold_h >= 130.0, "J-06: HOLD/DOUBLE action panel enlarged (%.0fx%.0f)" % [hold_w, hold_h])
 
 	screen.queue_free()
+
+
+func _test_release_polish() -> void:
+	var saved_size: int = UiPrefs.control_size
+	var saved_cutout: bool = UiPrefs.avoid_cutout
+	UiPrefs.ensure_loaded()
+	UiPrefs.control_size = 0
+	UiPrefs.avoid_cutout = true
+	var table_scene: PackedScene = load("res://src/ui/main_table_screen.tscn") as PackedScene
+
+	# K-01/K-02: trump watermark shows "?" until trump is revealed, then the suit.
+	var screen: MainTableScreen = table_scene.instantiate() as MainTableScreen
+	add_child(screen)
+	var wm: TrumpWatermark = screen._trump_watermark
+	_assert_true(is_instance_valid(wm) and wm.text == "?" and wm.mark_color.a >= 0.25 and wm.position == Vector2.ZERO, "K-01: Centre trump watermark shows a visible '?' at the centre of the card slots")
+	screen._set_trump_watermark(CardDefs.Suit.HEARTS)
+	_assert_true(wm.text == "♥" and wm.suit == CardDefs.Suit.HEARTS and wm.mark_color.a >= 0.4, "K-02: Watermark switches to the revealed trump suit symbol")
+	screen._set_trump_watermark(-1)
+	_assert_true(wm.text == "?", "K-03: Watermark resets to '?' for a new hand")
+	var standard_h: float = screen._center_bid_box.offset_bottom - screen._center_bid_box.offset_top
+	var standard_font: int = int(screen._bid_metrics()["button_font"])
+
+	# K-04: cutouts only move the table when they would cover real content.
+	for _f in range(3):
+		await get_tree().process_frame
+	var vw: float = screen.get_viewport_rect().size.x
+	# Small centred waterdrop notch over the empty middle of the header.
+	UiPrefs.debug_cutouts_override = [Rect2(vw * 0.5 - 45.0, 0.0, 90.0, 70.0)]
+	screen._apply_safe_area()
+	var notch_top: int = screen._root_margin.get_theme_constant("margin_top")
+	# Top-left punch-hole over the back button / round label.
+	UiPrefs.debug_cutouts_override = [Rect2(30.0, 20.0, 90.0, 90.0)]
+	screen._apply_safe_area()
+	await get_tree().process_frame
+	screen._apply_safe_area()
+	var hole_top: int = screen._root_margin.get_theme_constant("margin_top")
+	var back_clear: bool = true
+	for c in UiPrefs.collect_content(screen._root_margin, []):
+		if c.get_global_rect().intersects(Rect2(30.0, 20.0, 90.0, 90.0)):
+			back_clear = false
+	UiPrefs.avoid_cutout = false
+	screen._apply_safe_area()
+	var off_top: int = screen._root_margin.get_theme_constant("margin_top")
+	UiPrefs.avoid_cutout = true
+	UiPrefs.debug_cutouts_override = []
+	screen._apply_safe_area()
+	var none_top: int = screen._root_margin.get_theme_constant("margin_top")
+	_assert_true(notch_top == 10 and hole_top > 10 and back_clear and off_top == 10 and none_top == 10, "K-04: Centre notch keeps full screen (%d), corner punch-hole moves content clear (%d, clear=%s), off (%d) / none (%d) use full screen" % [notch_top, hole_top, str(back_clear), off_top, none_top])
+	screen.queue_free()
+
+	# K-05: Extra Large setting enlarges the bid panel and buttons.
+	UiPrefs.control_size = 2
+	var big: MainTableScreen = table_scene.instantiate() as MainTableScreen
+	add_child(big)
+	var big_h: float = big._center_bid_box.offset_bottom - big._center_bid_box.offset_top
+	var big_font: int = int(big._bid_metrics()["button_font"])
+	_assert_true(big_h > standard_h * 1.4 and big_font >= standard_font * 1.4 and big._bid_buttons_grid.columns == 4, "K-05: Extra Large bid panel (%.0fpx, %dpt font) vs Standard (%.0fpx, %dpt)" % [big_h, big_font, standard_h, standard_font])
+
+	# K-06: Match-over dialog is drawn at phone-readable size.
+	var over_view := {
+		"state_revision": 9, "session_id": "qa_over", "hand_number": 3, "viewer_seat": 0,
+		"dealer_seat": 0, "current_turn_seat": 0, "phase": GameState.Phase.MATCH_OVER,
+		"hand_counts": [0, 0, 0, 0], "my_hand": [], "current_trick": [], "completed_tricks": [],
+		"completed_tricks_count": 8, "winning_team": 0
+	}
+	UiPrefs.control_size = 0
+	big._rebuild_phase_controls(over_view, GameState.Phase.MATCH_OVER, false)
+	var over_w: float = big._action_panel.offset_right - big._action_panel.offset_left
+	var title_lbl: Label = big._action_content.get_child(0) as Label
+	_assert_true(over_w >= 600.0 and title_lbl.get_theme_font_size("font_size") >= 40, "K-06: Match-over dialog enlarged (%.0fpx wide, %dpt title)" % [over_w, title_lbl.get_theme_font_size("font_size")])
+	big.queue_free()
+
+	# K-07: All five multiplayer options are listed (unavailable ones say why).
+	var shown: Array[String] = []
+	for tr in MultiplayerManager.get_transport_availability():
+		shown.append(str(tr["id"]))
+	_assert_true(shown == ["enet", "webrtc", "hotspot", "wifi_direct", "nearby"], "K-07: Multiplayer list shows every connection mode: %s" % [shown])
+
+	# K-08: Hosting keeps the lobby session (it was cleared by transport attach).
+	var err: Error = MultiplayerManager.host_room_with_transport("enet", {"lobby_mode": NetworkSession.LobbyMode.TWO_HUMAN_TEAMMATES})
+	_assert_true(err == OK and MultiplayerManager._session != null, "K-08: Hosted room keeps its NetworkSession so players can join")
+	MultiplayerManager.leave_multiplayer_room()
+
+	UiPrefs.control_size = saved_size
+	UiPrefs.avoid_cutout = saved_cutout
+

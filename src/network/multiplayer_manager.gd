@@ -61,6 +61,7 @@ var _ui_trick_collection_elapsed: float = 0.0
 # M2: transport abstraction
 var _transport: NetworkTransport = null       # active transport (null in solo)
 var _session: NetworkSession = null           # host-only session bookkeeping
+var _hosted_room_code: String = ""            # room code reported by the hosting transport
 var _reconnect_token: String = ""             # client-side token for my seat
 var latest_lobby_snapshot: Dictionary = {}    # cached lobby state for host & clients
 
@@ -114,6 +115,10 @@ func host_room_with_transport(transport_type: String, options: Dictionary = {}) 
 		connection_error.emit("Unknown transport: %s" % transport_type)
 		return ERR_INVALID_PARAMETER
 
+	# Attach first: _attach_transport() tears down any previous transport and
+	# clears _session, so the new session must be created afterwards.
+	_attach_transport(t)
+
 	is_offline_solo = false
 	is_authoritative_host = true
 	local_seat = 0
@@ -133,7 +138,6 @@ func host_room_with_transport(transport_type: String, options: Dictionary = {}) 
 	authoritative_state.seat_is_ai = _session.get_seat_is_ai_array()
 	_broadcast_lobby_snapshot()
 
-	_attach_transport(t)
 	var err: Error = t.start_host(authoritative_state.session_id, options)
 	return err
 
@@ -239,9 +243,11 @@ func leave_multiplayer_room() -> void:
 ## Returns descriptor list for all 5 M2 transports so the UI can show availability
 ## and clear instructions when a transport is unavailable on the current device.
 func get_transport_availability() -> Array[Dictionary]:
-	var is_android: bool = OS.get_name() == "Android"
 	var webrtc_ok: bool = ClassDB.class_exists("WebRTCPeerConnection")
-	var hotspot_ok: bool = Engine.has_singleton("LocalHotspot") or not is_android
+	# Without the native LocalHotspot plugin the transport still works: the host
+	# turns on the phone's personal hotspot and the others join it over Wi-Fi.
+	var hotspot_ok: bool = true
+	var hotspot_native: bool = Engine.has_singleton("LocalHotspot")
 	var wifidirect_ok: bool = Engine.has_singleton("WifiDirect")
 	var nearby_ok: bool = Engine.has_singleton("NearbyConnections")
 	return [
@@ -259,7 +265,7 @@ func get_transport_availability() -> Array[Dictionary]:
 			"available": webrtc_ok,
 			"supports_internet": true,
 			"supports_local": false,
-			"note": "Play over the internet with a 6-character room code." if webrtc_ok else "Install godot-webrtc-native GDExtension in addons/webrtc/ to enable internet P2P."
+			"note": "Play over the internet with a 6-character room code." if webrtc_ok else "WebRTC library is not available on this device."
 		},
 		{
 			"id": "hotspot",
@@ -267,7 +273,7 @@ func get_transport_availability() -> Array[Dictionary]:
 			"available": hotspot_ok,
 			"supports_internet": false,
 			"supports_local": true,
-			"note": "Creates a local-only hotspot (Android 8+) or uses your phone's personal hotspot."
+			"note": "Creates a local-only hotspot (Android 8+) or uses your phone's personal hotspot." if hotspot_native else "Host: turn on your phone's personal hotspot. Others join that Wi-Fi, then tap Scan or enter the host IP."
 		},
 		{
 			"id": "wifi_direct",
@@ -321,6 +327,13 @@ func _create_transport(transport_type: String) -> NetworkTransport:
 			t = WebRtcTransport.new()
 		_:
 			return null
+	# Network messages find this node by its path, which must be the same on
+	# every phone. An unnamed node gets a made-up name from a counter, which
+	# differs when the guest scanned first (an extra transport) — then every
+	# message failed with "Requested node was not found". Free the name first.
+	if _transport != null:
+		_transport.name = "ClosingTransport%d" % randi()
+	t.name = "Transport"
 	add_child(t)
 	return t
 
@@ -333,7 +346,11 @@ func _attach_transport(t: NetworkTransport) -> void:
 	t.transport_error.connect(func(d: String) -> void: connection_error.emit(d))
 	t.transport_ready.connect(_on_transport_ready)
 	t.room_discovered.connect(func(info: Dictionary) -> void:
-		room_ready.emit(info)
+		# Transports report their own hosted room (e.g. a WebRTC room code)
+		# through room_discovered with host=true; only that is a "room ready".
+		if bool(info.get("host", false)):
+			_hosted_room_code = str(info.get("room_code", ""))
+			room_ready.emit(info)
 		room_discovered.emit(info)
 	)
 
@@ -346,9 +363,12 @@ func _cleanup_transport() -> void:
 		if _transport.message_received.is_connected(_on_transport_message_received):
 			_transport.message_received.disconnect(_on_transport_message_received)
 		_transport.cleanup()
+		if _transport.name == "Transport":
+			_transport.name = "ClosingTransport%d" % randi()
 		_transport.queue_free()
 		_transport = null
 	_session = null
+	_hosted_room_code = ""
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TRANSPORT SIGNAL HANDLERS
@@ -357,16 +377,58 @@ func _cleanup_transport() -> void:
 func _on_transport_ready() -> void:
 	if is_authoritative_host:
 		# Emit room_ready with whichever info the transport provides.
-		room_ready.emit({
+		var info: Dictionary = {
 			"session_id": authoritative_state.session_id,
 			"match_id":   _session.match_id if _session else "",
-		})
+		}
+		if not _hosted_room_code.is_empty():
+			info["room_code"] = _hosted_room_code
+		elif _transport is HotspotTransport and not (_transport as HotspotTransport).hotspot_ssid.is_empty():
+			var hs: HotspotTransport = _transport as HotspotTransport
+			info["hotspot_ssid"] = hs.hotspot_ssid
+			info["hotspot_passphrase"] = hs.hotspot_passphrase
+			var hs_ip: String = hs.get_hotspot_address()
+			if not hs_ip.is_empty():
+				info["host_ip"] = hs_ip
+		elif _transport is WifiDirectTransport:
+			info["room_name"] = "Wi-Fi Direct table open. Players: tap Scan Nearby, then Join."
+		elif _transport is NearbyConnectionsTransport:
+			info["room_name"] = "Nearby table open. Players: tap Scan Nearby, then Join."
+		elif _transport is EnetTransport:
+			# LAN / hotspot: players may need to type the host's address when
+			# broadcast discovery is blocked by the router or phone.
+			var ips: Array[String] = get_local_lan_ips()
+			if not ips.is_empty():
+				info["host_ip"] = ips[0]
+		room_ready.emit(info)
+
+## Private IPv4 addresses of this device (Wi-Fi / hotspot interfaces first).
+func get_local_lan_ips() -> Array[String]:
+	var preferred: Array[String] = []
+	var others: Array[String] = []
+	for addr in IP.get_local_addresses():
+		var a: String = str(addr)
+		if a.contains(":") or a.begins_with("127.") or a.begins_with("169.254."):
+			continue
+		var parts: PackedStringArray = a.split(".")
+		if parts.size() != 4:
+			continue
+		var second: int = int(parts[1])
+		if a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and second >= 16 and second <= 31):
+			preferred.append(a)
+		else:
+			others.append(a)
+	return preferred if not preferred.is_empty() else others
 
 func _on_transport_peer_connected(peer_id: int) -> void:
 	if is_authoritative_host:
 		# Host waits for the client's JOIN_REQUEST message; nothing to do yet.
 		pass
 	else:
+		# Only the host (peer 1) matters: other guests can also appear here,
+		# and greeting them as the host made the host seat one guest twice.
+		if peer_id != 1:
+			return
 		# As a client, send JOIN_REQUEST immediately.
 		var payload: Dictionary = {
 			"display_name": PlayerProfile.display_name if PlayerProfile else "Player",

@@ -1,0 +1,13 @@
+plugins {
+    id 'com.android.library' apply false
+}
+
+// Compile against the Godot library that ships in the project's Android build
+// template, so the plugins always match the engine version being exported.
+ext.godotLibAar = file("${rootDir}/../../../android/build/libs/release/godot-lib.template_release.aar")
+ext.godotClasses = {
+    if (!godotLibAar.exists()) {
+        throw new GradleException("Godot Android build template not installed: ${godotLibAar}")
+    }
+    return zipTree(godotLibAar).matching { include 'classes.jar' }
+}

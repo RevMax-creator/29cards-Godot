@@ -1,0 +1,25 @@
+// Stand-alone Gradle build for the 29 Cards Android plugins (Godot v2 plugins).
+// Built by tools/build_android_plugins.ps1; the AARs are copied into
+// addons/card29_android_plugins/bin/ and packaged by that addon's export plugin.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    plugins {
+        id 'com.android.library' version '8.6.1'
+    }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'card29-android-plugins'
+include ':wifi_direct_plugin'
+include ':local_hotspot_plugin'
+include ':nearby_connections_plugin'

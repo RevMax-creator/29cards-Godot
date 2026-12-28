@@ -8,6 +8,7 @@ export/
 release/private/
 android/build/
 android/.build_version
+release
 
 # Android and Gradle intermediates
 .gradle/

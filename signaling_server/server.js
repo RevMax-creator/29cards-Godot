@@ -7,9 +7,13 @@
  * Environment variables:
  *   PORT           - WebSocket listen port (default: 8080)
  *   ROOM_TTL_MS    - Room idle expiry in ms (default: 7200000 = 2 hours)
+ *
+ * Plain HTTP GET on any path answers 200 "ok" (health checks for hosting
+ * platforms); WebSocket upgrades on the same port are the game clients.
  */
 
 const crypto = require('crypto');
+const http = require('http');
 const { WebSocketServer } = require('ws');
 
 const PORT = parseInt(process.env.PORT || '8080', 10);
@@ -69,15 +73,37 @@ setInterval(() => {
   }
 }, 60_000).unref();
 
+const httpServer = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end(`ok ${rooms.size} rooms\n`);
+});
+
 const wss = new WebSocketServer({
-  port: PORT,
+  server: httpServer,
+  maxPayload: 64 * 1024,
   handleProtocols: (protocols) => {
     if (protocols.has('29cards-sig')) return '29cards-sig';
     return false;
   },
 });
 
+// Drop connections that stopped answering (phones losing signal never close
+// cleanly), so their seats free up.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.isAlive === false) {
+      ws.terminate();
+      continue;
+    }
+    ws.isAlive = false;
+    try { ws.ping(); } catch (_) {}
+  }
+}, 30_000);
+wss.on('close', () => clearInterval(heartbeat));
+
 wss.on('connection', (ws) => {
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
   let boundRoomCode = null;
   let boundSeat = -1;
 
@@ -93,6 +119,7 @@ wss.on('connection', (ws) => {
     const type = Number(msg.type);
 
     if (type === MSG.SIG_ROOM_CREATE) {
+      if (boundRoomCode) return; // one room per connection
       const code = generateRoomCode();
       const now = Date.now();
       const room = {
@@ -113,6 +140,7 @@ wss.on('connection', (ws) => {
     }
 
     if (type === MSG.SIG_ROOM_JOIN) {
+      if (boundRoomCode) return; // already in a room
       const code = String(msg.room_code || '').trim().toUpperCase();
       const room = rooms.get(code);
       if (!room) {
@@ -191,4 +219,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-console.log(`29 Cards signaling server listening on port ${PORT}`);
+httpServer.listen(PORT, () => {
+  console.log(`29 Cards signaling server listening on port ${PORT}`);
+});

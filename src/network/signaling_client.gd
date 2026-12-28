@@ -24,6 +24,8 @@ signal signaling_error(description: String)
 var _ws: WebSocketPeer = null
 var _url: String = ""
 var _connected: bool = false
+## Messages sent before the WebSocket finished opening; flushed once open.
+var _outbox: Array[String] = []
 var local_seat: int = -1
 var room_code: String = ""
 
@@ -36,10 +38,17 @@ func _process(_delta: float) -> void:
 		WebSocketPeer.STATE_OPEN:
 			if not _connected:
 				_connected = true
+				for text in _outbox:
+					_ws.send_text(text)
+				_outbox.clear()
 		WebSocketPeer.STATE_CLOSED:
 			if _connected:
-				_connected = false
-				signaling_error.emit("Signaling WebSocket closed unexpectedly.")
+				signaling_error.emit("Lost connection to the game server.")
+			else:
+				signaling_error.emit("Could not reach the game server (%s). Check the internet connection and the server address in Settings." % _url)
+			_connected = false
+			_ws = null
+			return
 		WebSocketPeer.STATE_CONNECTING:
 			return
 	while _ws.get_available_packet_count() > 0:
@@ -61,6 +70,7 @@ func disconnect_from_server() -> void:
 		_ws.close()
 		_ws = null
 	_connected = false
+	_outbox.clear()
 
 ## Ask the server to create a new room. The server replies with SIG_ROOM_CREATED.
 func request_create_room() -> void:
@@ -128,6 +138,10 @@ func _handle_message(raw: PackedByteArray) -> void:
 			peer_left.emit(int(msg.get("seat", -1)))
 
 func _send(msg: Dictionary) -> void:
-	if _ws == null or _ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+	if _ws == null:
 		return
-	_ws.send_text(JSON.stringify(msg))
+	var text: String = JSON.stringify(msg)
+	if _ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_ws.send_text(text)
+	else:
+		_outbox.append(text)

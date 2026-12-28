@@ -25,7 +25,7 @@ func _ready() -> void:
 
 # ── Host API ─────────────────────────────────────────────────────────────────
 func start_host(session_id: String, _options: Dictionary = {}) -> Error:
-	cleanup()
+	_reset_enet()
 	_peer = ENetMultiplayerPeer.new()
 	var err: Error = _peer.create_server(GAME_PORT, 3)   # 3 clients + 1 implicit host
 	if err != OK:
@@ -98,7 +98,7 @@ func _on_lan_room_discovered(room_info: Dictionary) -> void:
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 func _connect_to_host(host_ip: String, port: int) -> Error:
-	cleanup()
+	_reset_enet()
 	_peer = ENetMultiplayerPeer.new()
 	var err: Error = _peer.create_client(host_ip, port)
 	if err != OK:
@@ -111,13 +111,23 @@ func _connect_to_host(host_ip: String, port: int) -> Error:
 	return OK
 
 func _attach_peer() -> void:
+	# Everything goes through the host: guests don't need to see each other.
+	if multiplayer is SceneMultiplayer:
+		(multiplayer as SceneMultiplayer).server_relay = false
 	multiplayer.multiplayer_peer = _peer
 	if not multiplayer.peer_connected.is_connected(_on_peer_connected):
 		multiplayer.peer_connected.connect(_on_peer_connected)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_disconnected):
 		multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 
+## Full teardown. Subclasses extend this to also close their Wi-Fi Direct
+## group / hotspot, so ENet itself must only ever be reset with _reset_enet().
 func cleanup() -> void:
+	_reset_enet()
+
+## Closes the ENet peer and discovery without touching the underlying network
+## (a Wi-Fi Direct group or hotspot the subclass has just set up).
+func _reset_enet() -> void:
 	if _lan_discovery != null:
 		_lan_discovery.stop_all()
 	if multiplayer != null and multiplayer.multiplayer_peer != null and _peer != null:

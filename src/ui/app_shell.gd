@@ -27,8 +27,14 @@ var _profile_avatar_buttons: Dictionary = {}
 enum SettingsTab {
 	PROFILE = 0,
 	AUDIO = 1,
-	GAMEPLAY = 2
+	GAMEPLAY = 2,
+	DISPLAY = 3
 }
+const SHELL_MARGIN_BASE := {"left": 40.0, "top": 14.0, "right": 40.0, "bottom": 20.0}
+var _shell_margin: MarginContainer
+var _shell_cutout_push: Dictionary = {"top": 0.0, "bottom": 0.0}
+## Which screen is showing, for the Android back button: menu | mp | game | other
+var _screen: String = "other"
 
 var _settings := {
 	"master_volume": 0.8,
@@ -51,6 +57,8 @@ var _lobby_status_label: Label
 var _lobby_seats_label: Label
 var _lobby_discovered_box: VBoxContainer
 var _join_ip_input: LineEdit
+var _join_ssid_input: LineEdit
+var _join_pass_input: LineEdit
 var _selected_transport: String = "enet"
 var _selected_lobby_mode: int = NetworkSession.LobbyMode.TWO_HUMAN_TEAMMATES
 var _local_lobby_ready: bool = true
@@ -68,6 +76,9 @@ var _mp_status_text: String = ""
 
 func _ready() -> void:
 	_load_settings()
+	get_viewport().size_changed.connect(_schedule_shell_safe_area)
+	get_tree().create_timer(0.35).timeout.connect(_apply_shell_safe_area)
+	get_tree().create_timer(1.2).timeout.connect(_apply_shell_safe_area)
 	MultiplayerManager.player_view_updated.connect(_on_player_view_updated)
 	MultiplayerManager.room_ready.connect(_on_mp_room_ready)
 	MultiplayerManager.room_discovered.connect(_on_mp_room_discovered)
@@ -79,12 +90,21 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		_show_main_menu()
+		# quit_on_go_back is disabled in project settings so back navigates
+		# within the app; only the main menu exits.
+		match _screen:
+			"menu":
+				get_tree().quit()
+			"mp":
+				_mp_step_back()
+			_:
+				_show_main_menu()
 
 func _clear_page() -> VBoxContainer:
 	for child in get_children():
 		child.queue_free()
 	_page = null
+	_screen = "other"
 
 	var background := ColorRect.new()
 	background.color = ThemePalette.BG_MIDNIGHT_NAVY
@@ -93,11 +113,10 @@ func _clear_page() -> VBoxContainer:
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 40)
-	margin.add_theme_constant_override("margin_right", 40)
-	margin.add_theme_constant_override("margin_top", 14)
-	margin.add_theme_constant_override("margin_bottom", 20)
+	_shell_margin = margin
+	_set_shell_margins(_shell_cutout_push)
 	add_child(margin)
+	_schedule_shell_safe_area()
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -111,6 +130,34 @@ func _clear_page() -> VBoxContainer:
 	scroll.add_child(page)
 	_page = page
 	return page
+
+func _apply_shell_safe_area() -> void:
+	if not is_instance_valid(_shell_margin) or not is_inside_tree():
+		return
+	# Only move the page when a camera cutout would cover its text or buttons;
+	# the decorative felt frame stays where it is.
+	var rects: Array[Rect2] = UiPrefs.get_cutout_rects(get_viewport())
+	var push: Dictionary = {"top": 0.0, "bottom": 0.0}
+	if not rects.is_empty():
+		push = UiPrefs.cutout_push(UiPrefs.collect_content(_shell_margin, []), rects, _shell_cutout_push)
+	_shell_cutout_push = push
+	_set_shell_margins(push)
+
+func _set_shell_margins(push: Dictionary) -> void:
+	if not is_instance_valid(_shell_margin):
+		return
+	for side in ["left", "top", "right", "bottom"]:
+		var base: float = float(SHELL_MARGIN_BASE[side])
+		_shell_margin.add_theme_constant_override("margin_" + side, int(round(base + float(push.get(side, 0.0)))))
+
+## Re-checks once the new page's containers have laid out (two frames).
+func _schedule_shell_safe_area() -> void:
+	if not is_inside_tree():
+		return
+	get_tree().process_frame.connect(func() -> void:
+		if is_inside_tree():
+			get_tree().process_frame.connect(_apply_shell_safe_area, CONNECT_ONE_SHOT)
+	, CONNECT_ONE_SHOT)
 
 func _add_heading(page: VBoxContainer, eyebrow: String, title: String, subtitle: String) -> void:
 	var eyebrow_label := _label(eyebrow.to_upper(), 13, ThemePalette.ACCENT_CYAN)
@@ -255,6 +302,7 @@ func _add_flexible_space(page: VBoxContainer) -> void:
 
 func _show_main_menu() -> void:
 	var page := _clear_page()
+	_screen = "menu"
 	var margin_node: Node = page.get_parent().get_parent()
 	_add_main_menu_backdrop(margin_node)
 
@@ -750,6 +798,7 @@ func _open_gameplay() -> void:
 	for child in get_children():
 		child.queue_free()
 	var game := GAMEPLAY_SCENE.instantiate() as MainTableScreen
+	_screen = "game"
 	add_child(game)
 	game.return_to_menu.connect(_show_main_menu)
 	_results_session_revision = -1
@@ -783,11 +832,14 @@ func _mp_step_back() -> void:
 
 func _render_multiplayer_step() -> void:
 	var page := _clear_page()
+	_screen = "mp"
 	var margin_node: Node = page.get_parent().get_parent()
 	_add_table_felt_backdrop(margin_node)
 
 	_lobby_discovered_box = null
 	_join_ip_input = null
+	_join_ssid_input = null
+	_join_pass_input = null
 	_lobby_seats_label = null
 
 	# 1. Top safe spacing + standalone back arrow + compact player identity pill
@@ -945,6 +997,15 @@ func _render_multiplayer_step() -> void:
 			via_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			via_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 			body.add_child(via_lbl)
+			if _selected_transport == "webrtc":
+				var server_lbl := _label("Game server address", 26, ThemePalette.TEXT_PRIMARY)
+				server_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+				server_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+				body.add_child(server_lbl)
+				var server_input := _mp_text_input("e.g. play.yourdomain.com")
+				server_input.text = WebRtcConfig.get_signaling_url()
+				server_input.text_changed.connect(func(t: String) -> void: WebRtcConfig.set_signaling_url(t))
+				body.add_child(server_input)
 			body.add_child(_settings_divider())
 
 			var host_row := _mp_step_row(
@@ -978,7 +1039,7 @@ func _render_multiplayer_step() -> void:
 
 			var change_row := _mp_step_row(
 				"Change Connection Mode",
-				"Switch between Internet P2P, LAN, Hotspot, or Nearby",
+				"Pick a different way to connect",
 				"res://src/ui/icons/settings.svg",
 				"Back",
 				true,
@@ -1035,15 +1096,23 @@ func _render_multiplayer_step() -> void:
 			via_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 			body.add_child(via_lbl)
 
-			_join_ip_input = LineEdit.new()
-			_join_ip_input.placeholder_text = "Room Code (WebRTC) or Host IP (LAN / Hotspot)"
-			_join_ip_input.custom_minimum_size.y = 92
-			_join_ip_input.add_theme_font_size_override("font_size", 30)
-			var input_style := ThemePalette.create_panel_style(Color(0.06, 0.11, 0.16, 0.85), ThemePalette.TABLE_BORDER_EMERALD, 18, 2)
-			input_style.content_margin_left = 20
-			input_style.content_margin_right = 20
-			_join_ip_input.add_theme_stylebox_override("normal", input_style)
-			_join_ip_input.add_theme_stylebox_override("focus", ThemePalette.create_panel_style(Color(0.06, 0.12, 0.18, 0.95), ThemePalette.ACCENT_CYAN, 18, 2))
+			if _selected_transport == "hotspot" and Engine.has_singleton("LocalHotspot"):
+				_join_ssid_input = _mp_text_input("Hotspot name (shown on the host)")
+				body.add_child(_join_ssid_input)
+				_join_pass_input = _mp_text_input("Hotspot password")
+				body.add_child(_join_pass_input)
+
+			var join_hint := "Room Code (WebRTC) or Host IP (LAN / Hotspot)"
+			match _selected_transport:
+				"webrtc":
+					join_hint = "Room Code from the host"
+				"hotspot":
+					join_hint = "Or: Host IP (manual hotspot)"
+				"wifi_direct", "nearby":
+					join_hint = "Tap Scan Nearby to find the table"
+				_:
+					join_hint = "Host IP (or tap Scan Nearby)"
+			_join_ip_input = _mp_text_input(join_hint)
 			body.add_child(_join_ip_input)
 
 			var join_btns := HBoxContainer.new()
@@ -1180,6 +1249,24 @@ func _render_multiplayer_step() -> void:
 	bottom_pad.custom_minimum_size = Vector2(0, 14)
 	page.add_child(bottom_pad)
 
+func _mp_text_input(placeholder: String) -> LineEdit:
+	var input := LineEdit.new()
+	input.placeholder_text = placeholder
+	input.custom_minimum_size.y = 92
+	input.add_theme_font_size_override("font_size", 30)
+	var input_style := ThemePalette.create_panel_style(Color(0.06, 0.11, 0.16, 0.85), ThemePalette.TABLE_BORDER_EMERALD, 18, 2)
+	input_style.content_margin_left = 20
+	input_style.content_margin_right = 20
+	input.add_theme_stylebox_override("normal", input_style)
+	input.add_theme_stylebox_override("focus", ThemePalette.create_panel_style(Color(0.06, 0.12, 0.18, 0.95), ThemePalette.ACCENT_CYAN, 18, 2))
+	return input
+
+func _mp_show_status(text: String) -> void:
+	_mp_status_text = text
+	if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
+		_lobby_status_label.text = _mp_status_text
+		_lobby_status_label.visible = true
+
 func _mp_step_row(title_text: String, subtitle_text: String, icon_path: String, badge_text: String, enabled: bool, callback: Callable, highlighted: bool = false) -> Button:
 	var btn := Button.new()
 	btn.flat = true
@@ -1282,10 +1369,16 @@ func _format_lobby_seats() -> String:
 	return "\n".join(parts)
 
 func _host_room() -> void:
+	if _selected_transport == "webrtc" and not WebRtcConfig.is_signaling_configured():
+		_mp_show_status("Enter the game server address first (Change Connection Mode > Internet P2P).")
+		return
 	_local_lobby_ready = true
+	_mp_status_text = ""
 	var err: Error = MultiplayerManager.host_room_with_transport(_selected_transport, {"lobby_mode": _selected_lobby_mode})
 	if err == OK:
-		_mp_status_text = "Room created. Waiting for players to join..."
+		# Keep any room code / host IP the transport already reported.
+		if _mp_status_text.is_empty():
+			_mp_status_text = "Room created. Waiting for players to join..."
 		_mp_step = MpStep.LOBBY_ROOM
 		_render_multiplayer_step()
 	else:
@@ -1320,6 +1413,7 @@ func _open_gameplay_without_recreating() -> void:
 	for child in get_children():
 		child.queue_free()
 	var game := GAMEPLAY_SCENE.instantiate()
+	_screen = "game"
 	add_child(game)
 	_page = game
 	game.return_to_menu.connect(_show_main_menu)
@@ -1342,16 +1436,22 @@ func _join_room() -> void:
 	if _join_ip_input == null or not is_instance_valid(_join_ip_input):
 		return
 	var target := _join_ip_input.text.strip_edges()
-	if target.is_empty():
-		_mp_status_text = "Enter a Room Code or Host IP, or tap Scan Nearby."
-		if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
-			_lobby_status_label.text = _mp_status_text
-			_lobby_status_label.visible = true
+	var ssid := ""
+	if _join_ssid_input != null and is_instance_valid(_join_ssid_input):
+		ssid = _join_ssid_input.text.strip_edges()
+	if _selected_transport == "webrtc" and not WebRtcConfig.is_signaling_configured():
+		_mp_show_status("Enter the game server address first (Change Connection Mode > Internet P2P).")
+		return
+	if target.is_empty() and ssid.is_empty():
+		_mp_show_status("Enter a Room Code or Host IP, or tap Scan Nearby.")
 		return
 	var room_info: Dictionary = {"host_ip": target, "room_code": target.to_upper()}
+	if not ssid.is_empty():
+		room_info["hotspot_ssid"] = ssid
+		room_info["hotspot_passphrase"] = _join_pass_input.text if _join_pass_input != null and is_instance_valid(_join_pass_input) else ""
 	var err: Error = MultiplayerManager.join_room_with_transport(_selected_transport, room_info)
 	if err == OK:
-		_mp_status_text = "Connecting to room..."
+		_mp_status_text = "Joining the hotspot... Android may ask you to confirm." if not ssid.is_empty() else "Connecting to room..."
 	else:
 		_mp_status_text = "Could not connect to room. Check the code or IP."
 	if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
@@ -1371,8 +1471,16 @@ func _refresh_lobby_seats() -> void:
 		_lobby_seats_label.text = _format_lobby_seats()
 
 func _on_mp_room_ready(info: Dictionary) -> void:
-	if info.has("room_code"):
+	if info.has("hotspot_ssid"):
+		_mp_status_text = "Hotspot: %s\nPassword: %s\nPlayers: choose Mobile Hotspot > Join a Room and enter these." % [str(info["hotspot_ssid"]), str(info.get("hotspot_passphrase", ""))]
+		if info.has("host_ip"):
+			_mp_status_text += "\nHost IP: %s" % str(info["host_ip"])
+	elif info.has("room_code"):
 		_mp_status_text = "Room Code: %s — share with players." % str(info["room_code"])
+	elif info.has("room_name"):
+		_mp_status_text = str(info["room_name"])
+	elif info.has("host_ip"):
+		_mp_status_text = "Room ready. Players on the same Wi-Fi can tap Scan Nearby, or enter this IP: %s" % str(info["host_ip"])
 	else:
 		_mp_status_text = "Room ready. Waiting for players to join..."
 	if _lobby_status_label != null and is_instance_valid(_lobby_status_label):
@@ -1922,7 +2030,102 @@ func _show_settings() -> void:
 	gp_bot_spacer.size_flags_stretch_ratio = 0.45
 	gameplay_tab.add_child(gp_bot_spacer)
 
-	_settings_tab_panels = [profile_tab, audio_tab, gameplay_tab]
+	# --- TAB 3: DISPLAY ---
+	var display_tab := VBoxContainer.new()
+	display_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	display_tab.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	display_tab.add_theme_constant_override("separation", 24)
+	content_host.add_child(display_tab)
+
+	var disp_sec := _label("Display & Accessibility", 32, ThemePalette.ACCENT_CYAN)
+	disp_sec.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	disp_sec.autowrap_mode = TextServer.AUTOWRAP_OFF
+	display_tab.add_child(disp_sec)
+
+	var cutout_row: Dictionary = _settings_action_row(
+		"Avoid Camera Cutout",
+		"Keep the table clear of punch-hole cameras.\nTurn off to use the full screen.",
+		"res://src/ui/icons/menu.svg",
+		func() -> void:
+			UiPrefs.avoid_cutout = not UiPrefs.avoid_cutout
+			_save_settings()
+			_apply_shell_safe_area()
+			_settings_refresh_fn.call()
+	)
+	display_tab.add_child(cutout_row["button"] as Button)
+	display_tab.add_child(_settings_divider())
+
+	var size_block := VBoxContainer.new()
+	size_block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_block.add_theme_constant_override("separation", 18)
+	display_tab.add_child(size_block)
+
+	var size_header := HBoxContainer.new()
+	size_header.add_theme_constant_override("separation", 18)
+	size_block.add_child(size_header)
+	var size_icon := TextureRect.new()
+	size_icon.custom_minimum_size = Vector2(38, 38)
+	size_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	size_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	size_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	size_icon.texture = load("res://src/ui/icons/info.svg") as Texture2D
+	size_icon.modulate = ThemePalette.ACCENT_CYAN
+	size_header.add_child(size_icon)
+	var size_title_col := VBoxContainer.new()
+	size_title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_title_col.add_theme_constant_override("separation", 4)
+	size_header.add_child(size_title_col)
+	var size_title := _label("Bid & Button Size", 36, ThemePalette.TEXT_PRIMARY)
+	size_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	size_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	size_title_col.add_child(size_title)
+	var size_sub := _label("Bigger bid numbers, game buttons and result screens", 24, ThemePalette.TEXT_MUTED)
+	size_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	size_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	size_title_col.add_child(size_sub)
+
+	var size_seg_row := HBoxContainer.new()
+	size_seg_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_seg_row.add_theme_constant_override("separation", 14)
+	size_block.add_child(size_seg_row)
+	var size_seg_buttons: Array[Button] = []
+	var size_sample_fonts := [30, 38, 46]
+	for sidx in range(3):
+		var sbtn := Button.new()
+		sbtn.focus_mode = Control.FOCUS_NONE
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0, 124)
+		var svbox := VBoxContainer.new()
+		svbox.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		svbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		svbox.add_theme_constant_override("separation", 2)
+		svbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sbtn.add_child(svbox)
+		var ssample := _label("A", int(size_sample_fonts[sidx]), ThemePalette.TEXT_PRIMARY)
+		ssample.autowrap_mode = TextServer.AUTOWRAP_OFF
+		ssample.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		svbox.add_child(ssample)
+		var sname := _label(UiPrefs.CONTROL_SIZE_NAMES[sidx], 24, ThemePalette.TEXT_MUTED)
+		sname.autowrap_mode = TextServer.AUTOWRAP_OFF
+		sname.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		svbox.add_child(sname)
+		sbtn.set_meta("ssample", ssample)
+		sbtn.set_meta("sname", sname)
+		var chosen_size: int = sidx
+		sbtn.pressed.connect(func() -> void:
+			AudioManager.play_sfx("ui_click", 0.02, 0.75)
+			UiPrefs.control_size = chosen_size
+			_save_settings()
+			_settings_refresh_fn.call()
+		)
+		size_seg_buttons.append(sbtn)
+		size_seg_row.add_child(sbtn)
+
+	var disp_bot_spacer := Control.new()
+	disp_bot_spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	display_tab.add_child(disp_bot_spacer)
+
+	_settings_tab_panels = [profile_tab, audio_tab, gameplay_tab, display_tab]
 
 	var tex_vol_on := load("res://src/ui/icons/volume_on.svg") as Texture2D
 	var tex_vol_off := load("res://src/ui/icons/volume_off.svg") as Texture2D
@@ -1954,6 +2157,18 @@ func _show_settings() -> void:
 			dbtn.add_theme_stylebox_override("pressed", dst)
 			(dbtn.get_meta("dname") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_WARM_GOLD if active_d else ThemePalette.TEXT_PRIMARY)
 			(dbtn.get_meta("ddesc") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN if active_d else ThemePalette.TEXT_MUTED)
+		_settings_set_pill(cutout_row, "ON" if UiPrefs.avoid_cutout else "OFF", UiPrefs.avoid_cutout)
+		for si in range(size_seg_buttons.size()):
+			var sbtn: Button = size_seg_buttons[si]
+			var active_s: bool = (si == UiPrefs.control_size)
+			var sst := ThemePalette.create_button_style(ThemePalette.TABLE_FELT_EMERALD if active_s else Color(0.06, 0.11, 0.16, 0.55), ThemePalette.ACCENT_WARM_GOLD if active_s else Color(0.16, 0.30, 0.28, 0.65), 22)
+			sst.set_border_width_all(2 if active_s else 1)
+			sst.shadow_size = 0
+			sbtn.add_theme_stylebox_override("normal", sst)
+			sbtn.add_theme_stylebox_override("hover", sst)
+			sbtn.add_theme_stylebox_override("pressed", sst)
+			(sbtn.get_meta("ssample") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_WARM_GOLD if active_s else ThemePalette.TEXT_PRIMARY)
+			(sbtn.get_meta("sname") as Label).add_theme_color_override("font_color", ThemePalette.ACCENT_CYAN if active_s else ThemePalette.TEXT_MUTED)
 		var current_layout: String = str(_settings.get("hand_layout", "fan"))
 		for lbtn in layout_seg_buttons:
 			var active_l: bool = (str(lbtn.get_meta("lmode")) == current_layout)
@@ -2011,6 +2226,7 @@ func _show_settings() -> void:
 		{"idx": SettingsTab.PROFILE, "label": "Profile", "icon": "res://src/ui/icons/single_player.svg"},
 		{"idx": SettingsTab.AUDIO, "label": "Audio", "icon": "res://src/ui/icons/volume_on.svg"},
 		{"idx": SettingsTab.GAMEPLAY, "label": "Gameplay", "icon": "res://src/ui/icons/gamepad.svg"},
+		{"idx": SettingsTab.DISPLAY, "label": "Display", "icon": "res://src/ui/icons/settings.svg"},
 	]
 	for td in tab_defs:
 		var tidx: int = int(td["idx"])
@@ -2176,7 +2392,7 @@ func _settings_set_pill(row: Dictionary, text_value: String, active: bool, is_va
 	pill_lbl.add_theme_color_override("font_color", txt_col)
 
 func _select_settings_tab(tab_idx: int) -> void:
-	_active_settings_tab = clampi(tab_idx, SettingsTab.PROFILE, SettingsTab.GAMEPLAY)
+	_active_settings_tab = clampi(tab_idx, SettingsTab.PROFILE, SettingsTab.DISPLAY)
 	for i in range(_settings_tab_panels.size()):
 		if is_instance_valid(_settings_tab_panels[i]):
 			_settings_tab_panels[i].visible = (i == _active_settings_tab)
@@ -2473,6 +2689,8 @@ func _reset_settings() -> void:
 		"hand_layout": "fan"
 	}
 	_selected_difficulty = AIController.Difficulty.STANDARD
+	UiPrefs.reset()
+	_apply_shell_safe_area()
 	HapticsManager.set_haptics_enabled(true)
 	_save_settings()
 	_apply_audio_settings()
@@ -2493,6 +2711,7 @@ func _load_settings() -> void:
 		var saved_layout := str(config.get_value("gameplay", "hand_layout", "fan"))
 		_settings["hand_layout"] = "grid" if saved_layout == "grid" else "fan"
 		_selected_difficulty = clampi(int(config.get_value("gameplay", "ai_difficulty", AIController.Difficulty.STANDARD)), AIController.Difficulty.CASUAL, AIController.Difficulty.MASTER)
+	UiPrefs.ensure_loaded()
 	_apply_audio_settings()
 	HapticsManager.set_haptics_enabled(bool(_settings["haptics_enabled"]))
 
@@ -2506,6 +2725,7 @@ func _save_settings() -> void:
 	config.set_value("gameplay", "haptics_enabled", _settings["haptics_enabled"])
 	config.set_value("gameplay", "hand_layout", _settings["hand_layout"])
 	config.set_value("gameplay", "ai_difficulty", _selected_difficulty)
+	UiPrefs.write_to(config)
 	config.save(SETTINGS_PATH)
 
 func _apply_audio_settings() -> void:
@@ -2971,15 +3191,23 @@ func _show_match_results(view: Dictionary) -> void:
 	var subtitle_text := "Congratulations! Your partnership conquered the table!" if player_won else "Defending team claimed victory. Better luck in the next match!"
 	var title_color := ThemePalette.ACCENT_WARM_GOLD if player_won else Color("#FF6E6E")
 	
-	_add_heading(page, "MATCH RESULTS", title_text, subtitle_text)
+	var top_gap := Control.new()
+	top_gap.custom_minimum_size = Vector2(0, 40)
+	page.add_child(top_gap)
+	var eyebrow_lbl := _label("MATCH RESULTS", _rs(13), ThemePalette.ACCENT_CYAN)
+	page.add_child(eyebrow_lbl)
+	var title_lbl := _label(title_text, _rs(36), title_color)
+	page.add_child(title_lbl)
+	var subtitle_lbl := _label(subtitle_text, _rs(15), ThemePalette.TEXT_MUTED)
+	page.add_child(subtitle_lbl)
 	
 	# 2. Main Match Score Hero Panel
 	var hero_panel := _panel(page)
-	hero_panel.add_child(_label("FINAL MATCH OUTCOME", 14, ThemePalette.ACCENT_CYAN))
+	hero_panel.add_child(_label("FINAL MATCH OUTCOME", _rs(14), ThemePalette.ACCENT_CYAN))
 
 	var team_row := HBoxContainer.new()
 	team_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	team_row.add_theme_constant_override("separation", 16)
+	team_row.add_theme_constant_override("separation", 24)
 	hero_panel.add_child(team_row)
 
 	# Team 1 (Blue) Card
@@ -2989,11 +3217,11 @@ func _show_match_results(view: Dictionary) -> void:
 	t1_card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(Color("#0B2236"), t1_border, 14, 2))
 	var t1_box := VBoxContainer.new()
 	t1_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	t1_box.add_theme_constant_override("separation", 4)
+	t1_box.add_theme_constant_override("separation", 8)
 	t1_card.add_child(t1_box)
-	t1_box.add_child(_label("TEAM 1 (BLUE)" + (" 👑" if winning_team == 0 else ""), 13, Color("#64B5F6")))
-	t1_box.add_child(_label("%+d" % int(scores[0]), 36, ThemePalette.ACCENT_WARM_GOLD if winning_team == 0 else ThemePalette.TEXT_PRIMARY))
-	t1_box.add_child(_label("WINNER" if winning_team == 0 else "RUNNER UP", 11, ThemePalette.TEXT_MUTED))
+	t1_box.add_child(_label("TEAM 1 (BLUE)" + (" 👑" if winning_team == 0 else ""), _rs(13), Color("#64B5F6")))
+	t1_box.add_child(_label("%+d" % int(scores[0]), _rs(36), ThemePalette.ACCENT_WARM_GOLD if winning_team == 0 else ThemePalette.TEXT_PRIMARY))
+	t1_box.add_child(_label("WINNER" if winning_team == 0 else "RUNNER UP", _rs(11), ThemePalette.TEXT_MUTED))
 	team_row.add_child(t1_card)
 
 	# Team 2 (Coral) Card
@@ -3003,22 +3231,22 @@ func _show_match_results(view: Dictionary) -> void:
 	t2_card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(Color("#2B1214"), t2_border, 14, 2))
 	var t2_box := VBoxContainer.new()
 	t2_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	t2_box.add_theme_constant_override("separation", 4)
+	t2_box.add_theme_constant_override("separation", 8)
 	t2_card.add_child(t2_box)
-	t2_box.add_child(_label("TEAM 2 (CORAL)" + (" 👑" if winning_team == 1 else ""), 13, Color("#FF6E6E")))
-	t2_box.add_child(_label("%+d" % int(scores[1]), 36, ThemePalette.ACCENT_WARM_GOLD if winning_team == 1 else ThemePalette.TEXT_PRIMARY))
-	t2_box.add_child(_label("WINNER" if winning_team == 1 else "RUNNER UP", 11, ThemePalette.TEXT_MUTED))
+	t2_box.add_child(_label("TEAM 2 (CORAL)" + (" 👑" if winning_team == 1 else ""), _rs(13), Color("#FF6E6E")))
+	t2_box.add_child(_label("%+d" % int(scores[1]), _rs(36), ThemePalette.ACCENT_WARM_GOLD if winning_team == 1 else ThemePalette.TEXT_PRIMARY))
+	t2_box.add_child(_label("WINNER" if winning_team == 1 else "RUNNER UP", _rs(11), ThemePalette.TEXT_MUTED))
 	team_row.add_child(t2_card)
 
 	# 3. 4 Players Grid with Avatars & Team Indicators
 	var roster_panel := _panel(page)
-	roster_panel.add_child(_label("TABLE PLAYERS", 14, ThemePalette.ACCENT_CYAN))
+	roster_panel.add_child(_label("TABLE PLAYERS", _rs(14), ThemePalette.ACCENT_CYAN))
 
 	var player_grid := GridContainer.new()
 	player_grid.columns = 2
 	player_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	player_grid.add_theme_constant_override("h_separation", 10)
-	player_grid.add_theme_constant_override("v_separation", 10)
+	player_grid.add_theme_constant_override("h_separation", 18)
+	player_grid.add_theme_constant_override("v_separation", 18)
 	roster_panel.add_child(player_grid)
 
 	for rel_seat in range(4):
@@ -3033,11 +3261,11 @@ func _show_match_results(view: Dictionary) -> void:
 		p_card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(card_bg, card_edge, 10, 1))
 
 		var p_row := HBoxContainer.new()
-		p_row.add_theme_constant_override("separation", 8)
+		p_row.add_theme_constant_override("separation", 16)
 		p_card.add_child(p_row)
 
 		var p_avatar := TextureRect.new()
-		p_avatar.custom_minimum_size = Vector2(44, 44)
+		p_avatar.custom_minimum_size = Vector2(_rs(44), _rs(44))
 		p_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		p_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		p_avatar.texture = PlayerProfile.get_avatar_texture(str(p_profile.get("avatar_id", "byte")))
@@ -3049,11 +3277,11 @@ func _show_match_results(view: Dictionary) -> void:
 		var display_str: String = str(p_profile.get("display_name", "Player"))
 		if rel_seat == 0:
 			display_str += " (You)"
-		var p_name := _label(display_str, 14, ThemePalette.TEXT_PRIMARY)
+		var p_name := _label(display_str, _rs(14), ThemePalette.TEXT_PRIMARY)
 		p_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		p_details.add_child(p_name)
 		var team_str: String = "Team 1 (Blue)" if team == 0 else "Team 2 (Coral)"
-		var p_team_lbl := _label(team_str, 11, Color("#64B5F6") if team == 0 else Color("#FF6E6E"))
+		var p_team_lbl := _label(team_str, _rs(11), Color("#64B5F6") if team == 0 else Color("#FF6E6E"))
 		p_team_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		p_details.add_child(p_team_lbl)
 		p_row.add_child(p_details)
@@ -3063,7 +3291,7 @@ func _show_match_results(view: Dictionary) -> void:
 	# 4. Final Hand Breakdown Card
 	if not summary.is_empty():
 		var breakdown_panel := _panel(page)
-		breakdown_panel.add_child(_label("FINAL HAND BREAKDOWN", 14, ThemePalette.ACCENT_CYAN))
+		breakdown_panel.add_child(_label("FINAL HAND BREAKDOWN", _rs(14), ThemePalette.ACCENT_CYAN))
 
 		var contract_made: bool = bool(summary.get("contract_succeeded", false))
 		var bidding_team: int = int(summary.get("bidding_team", 0))
@@ -3079,23 +3307,34 @@ func _show_match_results(view: Dictionary) -> void:
 		var detail_grid := GridContainer.new()
 		detail_grid.columns = 2
 		detail_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		detail_grid.add_theme_constant_override("h_separation", 16)
-		detail_grid.add_theme_constant_override("v_separation", 4)
+		detail_grid.add_theme_constant_override("h_separation", 24)
+		detail_grid.add_theme_constant_override("v_separation", 12)
 		breakdown_panel.add_child(detail_grid)
 
-		detail_grid.add_child(_label("Contract Target:", 13, ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d Points" % target, 13, ThemePalette.TEXT_PRIMARY))
-		detail_grid.add_child(_label("Declaring Team Captured:", 13, ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d / 29 Points" % captured, 13, ThemePalette.TEXT_PRIMARY))
-		detail_grid.add_child(_label("Defending Team Captured:", 13, ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d / 29 Points" % defenders, 13, ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Contract Target:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("%d Points" % target, _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Declaring Team Captured:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("%d / 29 Points" % captured, _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Defending Team Captured:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("%d / 29 Points" % defenders, _rs(13), ThemePalette.TEXT_PRIMARY))
 
 	# 5. Actions
 	_add_flexible_space(page)
 	var play_again := _button("PLAY AGAIN", Callable(self, "_show_solo_difficulty"), true)
-	play_again.custom_minimum_size.y = 60
+	play_again.custom_minimum_size.y = maxi(112, _rs(56))
+	play_again.add_theme_font_size_override("font_size", _rs(18))
 	page.add_child(play_again)
 	
 	var main_menu := _button("MAIN MENU", Callable(self, "_show_main_menu"))
-	main_menu.custom_minimum_size.y = 54
+	main_menu.custom_minimum_size.y = maxi(100, _rs(50))
+	main_menu.add_theme_font_size_override("font_size", _rs(17))
+	var bottom_gap := Control.new()
+	bottom_gap.custom_minimum_size = Vector2(0, 24)
+	page.add_child(bottom_gap)
 	page.add_child(main_menu)
+
+## Results-screen font scale: the original sizes were designed for a ~540px
+## wide layout; the game renders at 1080px, so double them, then apply the
+## player's Bid & Button Size preference (capped to keep rows on screen).
+func _rs(value: float) -> int:
+	return int(round(value * minf(2.0 * UiPrefs.control_scale(), 2.6)))

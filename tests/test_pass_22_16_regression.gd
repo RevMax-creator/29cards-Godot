@@ -228,9 +228,9 @@ func _init() -> void:
 		"name_lbl.add_theme_font_size_override(\"font_size\", 30)",
 		"_stat_grid_cell(\"0\", t1_fg, t1_bg, true)",
 		"lbl.add_theme_font_size_override(\"font_size\", 32)",
-		"button.add_theme_font_size_override(\"font_size\", 22)",
+		"button.add_theme_font_size_override(\"font_size\", _fs(22))",
 		"_status_banner.add_theme_font_size_override(\"font_size\", 32)",
-		"title.add_theme_font_size_override(\"font_size\", 24)"
+		"title.add_theme_font_size_override(\"font_size\", _fs(24))"
 	]
 	var fonts_ok := true
 	for fc in font_checks:
