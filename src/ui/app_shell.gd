@@ -3182,13 +3182,20 @@ func _show_match_results(view: Dictionary) -> void:
 	var winning_team := int(view.get("winning_team", -1))
 	var viewer_seat := int(view.get("viewer_seat", 0))
 	var player_team := GameState.get_team(viewer_seat)
+	var opponent_team := 1 - player_team
 	var player_won := winning_team == player_team
 	var summary: Dictionary = view.get("last_hand_summary", {})
 	var scores: Array = view.get("match_game_points", [0, 0])
 
+	var bidding_team: int = int(summary.get("bidding_team", 0))
+	var captured: int = int(summary.get("bidder_points", 0))
+	var defenders: int = int(summary.get("defender_points", 0))
+	var our_hand_pts: int = captured if bidding_team == player_team else defenders
+	var opp_hand_pts: int = defenders if bidding_team == player_team else captured
+
 	# 1. Hero Header
 	var title_text := "🏆 VICTORY!" if player_won else "DEFEAT"
-	var subtitle_text := "Congratulations! Your partnership conquered the table!" if player_won else "Defending team claimed victory. Better luck in the next match!"
+	var subtitle_text := "Congratulations! Your team won the match!" if player_won else "Opponents won the match. Better luck next time!"
 	var title_color := ThemePalette.ACCENT_WARM_GOLD if player_won else Color("#FF6E6E")
 	
 	var top_gap := Control.new()
@@ -3201,42 +3208,48 @@ func _show_match_results(view: Dictionary) -> void:
 	var subtitle_lbl := _label(subtitle_text, _rs(15), ThemePalette.TEXT_MUTED)
 	page.add_child(subtitle_lbl)
 	
-	# 2. Main Match Score Hero Panel
+	# 2. Main Match Score Hero Panel (Our Team vs Opponents)
 	var hero_panel := _panel(page)
-	hero_panel.add_child(_label("FINAL MATCH OUTCOME", _rs(14), ThemePalette.ACCENT_CYAN))
+	hero_panel.add_child(_label("FINAL MATCH SCORE", _rs(14), ThemePalette.ACCENT_CYAN))
 
 	var team_row := HBoxContainer.new()
 	team_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	team_row.add_theme_constant_override("separation", 24)
 	hero_panel.add_child(team_row)
 
-	# Team 1 (Blue) Card
-	var t1_card := PanelContainer.new()
-	t1_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var t1_border := ThemePalette.ACCENT_WARM_GOLD if winning_team == 0 else Color("#1A4B6E")
-	t1_card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(Color("#0B2236"), t1_border, 14, 2))
-	var t1_box := VBoxContainer.new()
-	t1_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	t1_box.add_theme_constant_override("separation", 8)
-	t1_card.add_child(t1_box)
-	t1_box.add_child(_label("TEAM 1 (BLUE)" + (" 👑" if winning_team == 0 else ""), _rs(13), Color("#64B5F6")))
-	t1_box.add_child(_label("%+d" % int(scores[0]), _rs(36), ThemePalette.ACCENT_WARM_GOLD if winning_team == 0 else ThemePalette.TEXT_PRIMARY))
-	t1_box.add_child(_label("WINNER" if winning_team == 0 else "RUNNER UP", _rs(11), ThemePalette.TEXT_MUTED))
-	team_row.add_child(t1_card)
-
-	# Team 2 (Coral) Card
-	var t2_card := PanelContainer.new()
-	t2_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var t2_border := ThemePalette.ACCENT_WARM_GOLD if winning_team == 1 else Color("#6E2B2B")
-	t2_card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(Color("#2B1214"), t2_border, 14, 2))
-	var t2_box := VBoxContainer.new()
-	t2_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	t2_box.add_theme_constant_override("separation", 8)
-	t2_card.add_child(t2_box)
-	t2_box.add_child(_label("TEAM 2 (CORAL)" + (" 👑" if winning_team == 1 else ""), _rs(13), Color("#FF6E6E")))
-	t2_box.add_child(_label("%+d" % int(scores[1]), _rs(36), ThemePalette.ACCENT_WARM_GOLD if winning_team == 1 else ThemePalette.TEXT_PRIMARY))
-	t2_box.add_child(_label("WINNER" if winning_team == 1 else "RUNNER UP", _rs(11), ThemePalette.TEXT_MUTED))
-	team_row.add_child(t2_card)
+	var team_specs := [
+		{
+			"team": player_team,
+			"role": "OUR TEAM",
+			"hand_pts": our_hand_pts,
+		},
+		{
+			"team": opponent_team,
+			"role": "OPPONENTS",
+			"hand_pts": opp_hand_pts,
+		},
+	]
+	for spec in team_specs:
+		var t_idx: int = int(spec["team"])
+		var is_winner: bool = (winning_team == t_idx)
+		var is_blue: bool = (t_idx == 0)
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bg_color := Color("#0B2236") if is_blue else Color("#2B1214")
+		var border_color := ThemePalette.ACCENT_WARM_GOLD if is_winner else (Color("#1A4B6E") if is_blue else Color("#6E2B2B"))
+		card.add_theme_stylebox_override("panel", ThemePalette.create_panel_style(bg_color, border_color, 14, 2))
+		var box := VBoxContainer.new()
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 6)
+		card.add_child(box)
+		var color_name := "BLUE" if is_blue else "CORAL"
+		var header_color := Color("#64B5F6") if is_blue else Color("#FF6E6E")
+		box.add_child(_label("%s · %s%s" % [str(spec["role"]), color_name, " 👑" if is_winner else ""], _rs(13), header_color))
+		box.add_child(_label("%+d" % int(scores[t_idx]), _rs(36), ThemePalette.ACCENT_WARM_GOLD if is_winner else ThemePalette.TEXT_PRIMARY))
+		box.add_child(_label("GAME POINTS · %s" % ("WINNER" if is_winner else "RUNNER UP"), _rs(11), ThemePalette.TEXT_MUTED))
+		if not summary.is_empty():
+			box.add_child(_label("Last Hand: %d / 29 pts" % int(spec["hand_pts"]), _rs(11), ThemePalette.TEXT_PRIMARY))
+		team_row.add_child(card)
 
 	# 3. 4 Players Grid with Avatars & Team Indicators
 	var roster_panel := _panel(page)
@@ -3294,15 +3307,14 @@ func _show_match_results(view: Dictionary) -> void:
 		breakdown_panel.add_child(_label("FINAL HAND BREAKDOWN", _rs(14), ThemePalette.ACCENT_CYAN))
 
 		var contract_made: bool = bool(summary.get("contract_succeeded", false))
-		var bidding_team: int = int(summary.get("bidding_team", 0))
 		var target: int = int(summary.get("final_target", 0))
-		var captured: int = int(summary.get("bidder_points", 0))
-		var defenders: int = int(summary.get("defender_points", 0))
 		var delta: int = int(summary.get("game_point_delta", 0))
+		var our_hand_win: bool = contract_made if bidding_team == player_team else not contract_made
+		var bidder_label: String = "OUR TEAM" if bidding_team == player_team else "OPPONENTS"
 
-		var status_str: String = "CONTRACT %s (%+d GAME POINTS)" % ["MADE" if contract_made else "MISSED", delta]
-		var status_color := ThemePalette.ACCENT_WARM_GOLD if contract_made else Color("#FF6E6E")
-		breakdown_panel.add_child(_label(status_str, 16, status_color))
+		var status_str: String = "%s %s CONTRACT (%+d GAME PTS)" % [bidder_label, "MADE" if contract_made else "MISSED", delta]
+		var status_color := ThemePalette.ACCENT_WARM_GOLD if our_hand_win else Color("#FF6E6E")
+		breakdown_panel.add_child(_label(status_str, _rs(16), status_color))
 
 		var detail_grid := GridContainer.new()
 		detail_grid.columns = 2
@@ -3312,11 +3324,13 @@ func _show_match_results(view: Dictionary) -> void:
 		breakdown_panel.add_child(detail_grid)
 
 		detail_grid.add_child(_label("Contract Target:", _rs(13), ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d Points" % target, _rs(13), ThemePalette.TEXT_PRIMARY))
-		detail_grid.add_child(_label("Declaring Team Captured:", _rs(13), ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d / 29 Points" % captured, _rs(13), ThemePalette.TEXT_PRIMARY))
-		detail_grid.add_child(_label("Defending Team Captured:", _rs(13), ThemePalette.TEXT_MUTED))
-		detail_grid.add_child(_label("%d / 29 Points" % defenders, _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("%d Points (%s)" % [target, "Our Bid" if bidding_team == player_team else "Opponent Bid"], _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Our Team Hand Score:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("%d / 29 Points" % our_hand_pts, _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Opponent Hand Score:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("%d / 29 Points" % opp_hand_pts, _rs(13), ThemePalette.TEXT_PRIMARY))
+		detail_grid.add_child(_label("Final Match Score:", _rs(13), ThemePalette.TEXT_MUTED))
+		detail_grid.add_child(_label("Our Team %+d  ·  Opponents %+d" % [int(scores[player_team]), int(scores[opponent_team])], _rs(13), ThemePalette.ACCENT_WARM_GOLD if player_won else ThemePalette.TEXT_PRIMARY))
 
 	# 5. Actions
 	_add_flexible_space(page)

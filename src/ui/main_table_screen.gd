@@ -1059,16 +1059,18 @@ func _update_player_trump_markers(view: Dictionary, viewer_seat: int) -> void:
 		if not is_trump_chooser:
 			continue
 
-		if is_revealed and visible_suit >= 0:
+		if (is_revealed or int(relative_seat) == 0) and visible_suit >= 0:
 			glyph.text = str(CardDefs.SUIT_SYMBOLS.get(visible_suit, "✦"))
 			glyph.add_theme_font_size_override("font_size", 29)
 			glyph.add_theme_color_override(
 				"font_color",
 				ThemePalette.SUIT_CRIMSON if visible_suit in [CardDefs.Suit.HEARTS, CardDefs.Suit.DIAMONDS] else ThemePalette.SUIT_OBSIDIAN
 			)
+			var badge_bg := Color("#F7FAFC") if is_revealed else Color("#FFF8E1")
+			var badge_border := Color("#00BFD3") if is_revealed else Color("#B98A18")
 			marker.add_theme_stylebox_override(
 				"panel",
-				_create_box_style(Color("#F7FAFC"), Color("#00BFD3"), 8, 2)
+				_create_box_style(badge_bg, badge_border, 8, 2)
 			)
 		else:
 			glyph.text = "?"
@@ -2140,66 +2142,134 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 						_action_content.add_child(detail)
 				return
 
-			title.text = "HAND COMPLETE"
-			_action_panel.offset_left = _px(-215)
-			_action_panel.offset_right = _px(215)
-			_action_panel.offset_top = _px(-126)
-			_action_panel.offset_bottom = _px(126)
-
 			var summary: Dictionary = view.get("last_hand_summary", {})
+			var hand_num: int = int(summary.get("hand_number", view.get("hand_number", 0)))
+			title.text = "HAND %d COMPLETE" % hand_num if hand_num > 0 else "HAND COMPLETE"
+			_action_panel.anchor_top = 0.50
+			_action_panel.anchor_bottom = 0.50
+			_action_panel.offset_left = _px(-245)
+			_action_panel.offset_right = _px(245)
+			_action_panel.offset_top = _px(-185)
+			_action_panel.offset_bottom = _px(185)
+
 			var delta: int = int(summary.get("game_point_delta", 0))
 			var succeeded: bool = bool(summary.get("contract_succeeded", false))
+			var bidding_team: int = int(summary.get("bidding_team", 0))
+			var my_team: int = GameState.get_team(int(view.get("viewer_seat", 0)))
+			var opp_team: int = 1 - my_team
+			var our_hand_win: bool = succeeded if bidding_team == my_team else not succeeded
 			var orig_bid: int = int(summary.get("original_bid", view.get("current_bid", 0)))
 			var target_pts: int = int(summary.get("final_target", orig_bid))
-			var won_pts: int = int(summary.get("bidder_points", 0))
+			var bidder_pts: int = int(summary.get("bidder_points", 0))
+			var defender_pts: int = int(summary.get("defender_points", 29 - bidder_pts))
+			var our_pts: int = bidder_pts if bidding_team == my_team else defender_pts
+			var opp_pts: int = defender_pts if bidding_team == my_team else bidder_pts
 			var mult: int = int(summary.get("stake_multiplier", 1))
+			var match_scores: Array = summary.get("match_game_points", view.get("match_game_points", [0, 0]))
 
+			# Outcome banner pill
+			var outcome_pill := PanelContainer.new()
+			var pill_bg := Color(0.08, 0.25, 0.18, 0.92) if our_hand_win else Color(0.28, 0.10, 0.12, 0.92)
+			var pill_border := Color("#64E89B") if our_hand_win else Color("#FF8A80")
+			var pill_style := _create_box_style(pill_bg, pill_border, 10, 1)
+			pill_style.content_margin_left = 14
+			pill_style.content_margin_right = 14
+			pill_style.content_margin_top = 6
+			pill_style.content_margin_bottom = 6
+			outcome_pill.add_theme_stylebox_override("panel", pill_style)
 			var result_label := Label.new()
-			result_label.text = "CONTRACT %s" % ("MADE" if succeeded else "MISSED")
+			var outcome_verb := "MADE" if succeeded else "MISSED"
+			var who_bid := "OUR TEAM" if bidding_team == my_team else "OPPONENTS"
+			result_label.text = "%s %s CONTRACT" % [who_bid, outcome_verb]
 			result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			result_label.add_theme_font_override("font", _get_bold_font())
-			result_label.add_theme_font_size_override("font_size", _fs(22))
-			result_label.add_theme_color_override("font_color", Color("#64E89B") if succeeded else Color("#FF8A80"))
-			_action_content.add_child(result_label)
+			result_label.add_theme_font_size_override("font_size", _fs(19))
+			result_label.add_theme_color_override("font_color", pill_border)
+			outcome_pill.add_child(result_label)
+			_action_content.add_child(outcome_pill)
 
-			var breakdown_box := PanelContainer.new()
-			var bd_style := _create_box_style(Color(0.05, 0.11, 0.17, 0.85), Color("#1E4C62"), 10, 1)
-			bd_style.content_margin_left = 14
-			bd_style.content_margin_right = 14
-			bd_style.content_margin_top = 8
-			bd_style.content_margin_bottom = 8
-			breakdown_box.add_theme_stylebox_override("panel", bd_style)
-			var bd_grid := GridContainer.new()
-			bd_grid.columns = 2
-			bd_grid.add_theme_constant_override("h_separation", _fs(24))
-			bd_grid.add_theme_constant_override("v_separation", _fs(4))
-			breakdown_box.add_child(bd_grid)
-
-			var bid_text := "%d%s" % [orig_bid, ("  ·  %d×" % mult) if mult > 1 else ""]
-			var won_text := "%d / %d PTS" % [won_pts, target_pts]
-			var stake_text := "%s%d GAME PTS" % ["+" if delta >= 0 else "", delta]
-			for row_data in [
-				["BID", bid_text, Color("#EAF5F7")],
-				["WON", won_text, Color("#EAF5F7")],
-				["STAKE", stake_text, Color("#64E89B") if delta >= 0 else Color("#FF8A80")]
+			# Side-by-side Our Team vs Opponents cards
+			var teams_row := HBoxContainer.new()
+			teams_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			teams_row.add_theme_constant_override("separation", _fs(12))
+			for team_spec in [
+				{"team": my_team, "title": "OUR TEAM", "pts": our_pts},
+				{"team": opp_team, "title": "OPPONENTS", "pts": opp_pts},
 			]:
-				var k_lbl := Label.new()
-				k_lbl.text = str(row_data[0])
-				k_lbl.add_theme_font_override("font", _get_bold_font())
-				k_lbl.add_theme_font_size_override("font_size", _fs(17))
-				k_lbl.add_theme_color_override("font_color", Color("#8EB8D0"))
-				bd_grid.add_child(k_lbl)
+				var t_idx: int = int(team_spec["team"])
+				var is_blue: bool = (t_idx == 0)
+				var is_bidder: bool = (t_idx == bidding_team)
+				var t_card := PanelContainer.new()
+				t_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				var t_bg := Color("#0B2236") if is_blue else Color("#2B1214")
+				var t_border := Color("#4FA2E8") if is_blue else Color("#FF6E6E")
+				var t_style := _create_box_style(t_bg, t_border, 10, 2 if is_bidder else 1)
+				t_style.content_margin_left = 10
+				t_style.content_margin_right = 10
+				t_style.content_margin_top = 8
+				t_style.content_margin_bottom = 8
+				t_card.add_theme_stylebox_override("panel", t_style)
 
-				var v_lbl := Label.new()
-				v_lbl.text = str(row_data[1])
-				v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-				v_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				v_lbl.add_theme_font_override("font", _get_bold_font())
-				v_lbl.add_theme_font_size_override("font_size", _fs(18))
-				v_lbl.add_theme_color_override("font_color", row_data[2])
-				bd_grid.add_child(v_lbl)
+				var t_box := VBoxContainer.new()
+				t_box.alignment = BoxContainer.ALIGNMENT_CENTER
+				t_box.add_theme_constant_override("separation", 3)
+				t_card.add_child(t_box)
 
-			_action_content.add_child(breakdown_box)
+				var t_hdr := Label.new()
+				t_hdr.text = str(team_spec["title"]) + (" · BID" if is_bidder else "")
+				t_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				t_hdr.add_theme_font_override("font", _get_bold_font())
+				t_hdr.add_theme_font_size_override("font_size", _fs(13))
+				t_hdr.add_theme_color_override("font_color", Color("#64B5F6") if is_blue else Color("#FF8A80"))
+				t_box.add_child(t_hdr)
+
+				var t_pts := Label.new()
+				t_pts.text = "%d / 29" % int(team_spec["pts"])
+				t_pts.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				t_pts.add_theme_font_override("font", _get_bold_font())
+				t_pts.add_theme_font_size_override("font_size", _fs(24))
+				t_pts.add_theme_color_override("font_color", Color("#EAF5F7"))
+				t_box.add_child(t_pts)
+
+				var t_match := Label.new()
+				var m_score: int = int(match_scores[t_idx]) if t_idx < match_scores.size() else 0
+				t_match.text = "Match: %+d" % m_score
+				t_match.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				t_match.add_theme_font_size_override("font_size", _fs(14))
+				t_match.add_theme_color_override("font_color", Color("#B9D5E3"))
+				t_box.add_child(t_match)
+
+				teams_row.add_child(t_card)
+			_action_content.add_child(teams_row)
+
+			# Compact target & stake footer bar
+			var meta_bar := PanelContainer.new()
+			var meta_style := _create_box_style(Color(0.05, 0.11, 0.17, 0.85), Color("#1E4C62"), 8, 1)
+			meta_style.content_margin_left = 12
+			meta_style.content_margin_right = 12
+			meta_style.content_margin_top = 6
+			meta_style.content_margin_bottom = 6
+			meta_bar.add_theme_stylebox_override("panel", meta_style)
+			var meta_row := HBoxContainer.new()
+			meta_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			meta_bar.add_child(meta_row)
+
+			var target_lbl := Label.new()
+			target_lbl.text = "Target: %d%s" % [target_pts, (" (%d×)" % mult) if mult > 1 else ""]
+			target_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			target_lbl.add_theme_font_override("font", _get_bold_font())
+			target_lbl.add_theme_font_size_override("font_size", _fs(15))
+			target_lbl.add_theme_color_override("font_color", Color("#8EB8D0"))
+			meta_row.add_child(target_lbl)
+
+			var stake_lbl := Label.new()
+			stake_lbl.text = "%s: %+d GP" % [who_bid, delta]
+			stake_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			stake_lbl.add_theme_font_override("font", _get_bold_font())
+			stake_lbl.add_theme_font_size_override("font_size", _fs(15))
+			stake_lbl.add_theme_color_override("font_color", pill_border)
+			meta_row.add_child(stake_lbl)
+			_action_content.add_child(meta_bar)
 
 			var next_button := _make_action_button("NEXT HAND", func() -> void:
 				if not MultiplayerManager.is_authoritative_host:
@@ -2217,7 +2287,7 @@ func _rebuild_phase_controls(view: Dictionary, phase: int, is_my_turn: bool) -> 
 				RulesEngine.start_new_hand(state, (state.dealer_seat + 1) % 4, state.match_seed)
 				MultiplayerManager._broadcast_state_from_host()
 			)
-			next_button.custom_minimum_size = _vs(200, 48)
+			next_button.custom_minimum_size = _vs(230, 50)
 			_action_content.add_child(next_button)
 		else:
 			title.text = "MATCH OVER"
